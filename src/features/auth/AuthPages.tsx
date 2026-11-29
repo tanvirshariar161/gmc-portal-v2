@@ -534,7 +534,8 @@ export function RegisterCitizen() {
   const runPublic = useRunPublic();
   const { signIn } = useSession();
   const [cid, setCid] = useState("");
-  const [dob, setDob] = useState("");
+  // Demo: the sample record's date of birth is filled in (see the sample hint below).
+  const [dob, setDob] = useState("1996-06-18");
   const [mobile, setMobile] = useState("");
   const [result, setResult] = useState<LookupResult<NdiRecord> | null>(null);
   const [verified, setVerified] = useState(false);
@@ -616,7 +617,9 @@ export function RegisterForeign() {
   const { signIn } = useSession();
   const [type, setType] = useState<"WORK_PERMIT" | "PASSPORT">("WORK_PERMIT");
   const [identifier, setIdentifier] = useState("");
-  const [dob, setDob] = useState("");
+  // Demo: filled in with the sample record's date of birth, and swapped when the ID type changes.
+  const SAMPLE_DOB = { WORK_PERMIT: "1984-12-01", PASSPORT: "1993-03-25" } as const;
+  const [dob, setDob] = useState<string>(SAMPLE_DOB.WORK_PERMIT);
   const [mobile, setMobile] = useState("");
   const [result, setResult] = useState<LookupResult<ImmigrationRecord> | null>(null);
   const [verified, setVerified] = useState(false);
@@ -644,7 +647,7 @@ export function RegisterForeign() {
             }}
           >
             <SimulatedNotice system="Immigration System" samples={<>work permit <strong>WP-DEMO-2026-0003</strong>, date of birth <strong>1 December 1984</strong>, mobile <strong>+975 77 220 003</strong>.</>} />
-            <RadioGroup legend="Identify with" name="idtype" value={type} onChange={(v) => setType(v)} options={[{ value: "WORK_PERMIT", label: "Work permit" }, { value: "PASSPORT", label: "Passport" }]} />
+            <RadioGroup legend="Identify with" name="idtype" value={type} onChange={(v) => { setType(v); if (dob === SAMPLE_DOB[type]) setDob(SAMPLE_DOB[v]); }} options={[{ value: "WORK_PERMIT", label: "Work permit" }, { value: "PASSPORT", label: "Passport" }]} />
             <TextField label={type === "WORK_PERMIT" ? "Work permit number" : "Passport number"} required value={identifier} onChange={(e) => setIdentifier(e.target.value.toUpperCase())} />
             <TextField label="Date of birth" type="date" required value={dob} onChange={(e) => setDob(e.target.value)} />
             <TextField label="Mobile number registered with Immigration" type="tel" autoComplete="tel" required value={mobile} onChange={(e) => setMobile(e.target.value)} hint="We send a one-time code to this number to check it's you." />
