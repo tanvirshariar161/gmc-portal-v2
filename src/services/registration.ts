@@ -40,19 +40,45 @@ export function unclaimedImport(d: Db, uen: string) {
   return d.companies.find((c) => c.uen === u && c.importedBy && c.representatives.length === 0);
 }
 
-export function lookupCitizen(d: Db, cid: string, dateOfBirth: string): LookupResult<NdiRecord> {
-  if (!/^\d{11}$/.test(cid.trim())) throw new ServiceError("A Citizenship ID has 11 digits.");
-  if (!dateOfBirth) throw new ServiceError("Enter your date of birth.");
-  const r = providers(d.config).ndi.verifyCitizen(cid, dateOfBirth);
-  logIntegration(d, "NDI", "verifyCitizen", cid, r.status, r.reference);
-  return r;
+/**
+ * Sign-up lookups need the ID, the date of birth and the mobile number registered with NDI or the
+ * Immigration System. All three must match, and the one-time code then goes to the registered
+ * number, so someone who knows another person's ID and date of birth can't open their account.
+ * A mismatch on any of them gives the same answer, so the lookup doesn't reveal which was wrong.
+ */
+export function samePhone(a: string, b: string) {
+  const x = a.replace(/\D/g, "").slice(-8);
+  const y = b.replace(/\D/g, "").slice(-8);
+  return x.length >= 7 && x === y;
 }
 
-export function lookupForeign(d: Db, type: "WORK_PERMIT" | "PASSPORT", identifier: string): LookupResult<ImmigrationRecord> {
+function checkMobile(mobile: string) {
+  if (!/^[+\d][\d\s-]{6,}$/.test(mobile.trim())) throw new ServiceError("Enter your mobile number, like +975 17 123 456.");
+}
+
+export function lookupCitizen(d: Db, cid: string, dateOfBirth: string, mobile: string): LookupResult<NdiRecord> {
+  if (!/^\d{11}$/.test(cid.trim())) throw new ServiceError("A Citizenship ID has 11 digits.");
+  if (!dateOfBirth) throw new ServiceError("Enter your date of birth.");
+  checkMobile(mobile);
+  const r = providers(d.config).ndi.verifyCitizen(cid, dateOfBirth);
+  const result: LookupResult<NdiRecord> = r.status === "MATCH" && !samePhone(r.record.mobile, mobile) ? { status: "NO_MATCH", reference: r.reference } : r;
+  logIntegration(d, "NDI", "verifyCitizen", cid, result.status, result.reference);
+  if (result.status === "MATCH" && d.taxpayers.some((t) => t.identifierValue === result.record.cid)) throw new ServiceError("A tax account already exists for this Citizenship ID. Sign in instead.", "CONFLICT");
+  return result;
+}
+
+export function lookupForeign(d: Db, type: "WORK_PERMIT" | "PASSPORT", identifier: string, dateOfBirth: string, mobile: string): LookupResult<ImmigrationRecord> {
   if (!identifier.trim()) throw new ServiceError(type === "WORK_PERMIT" ? "Enter your work permit number." : "Enter your passport number.");
-  const r = providers(d.config).immigration.verifyForeign(type, identifier);
-  logIntegration(d, "IMMIGRATION", "verifyForeign", identifier, r.status, r.reference);
-  return r;
+  if (!dateOfBirth) throw new ServiceError("Enter your date of birth.");
+  checkMobile(mobile);
+  const r = providers(d.config).immigration.verifyForeign(type, identifier, dateOfBirth);
+  const result: LookupResult<ImmigrationRecord> = r.status === "MATCH" && !samePhone(r.record.mobile, mobile) ? { status: "NO_MATCH", reference: r.reference } : r;
+  logIntegration(d, "IMMIGRATION", "verifyForeign", identifier, result.status, result.reference);
+  if (result.status === "MATCH") {
+    const ids = [result.record.permitNumber, result.record.passportNumber].filter(Boolean) as string[];
+    if (d.taxpayers.some((t) => ids.includes(t.identifierValue))) throw new ServiceError("A tax account already exists for this person. Sign in instead.", "CONFLICT");
+  }
+  return result;
 }
 
 export function lookupCompany(d: Db, uen: string): LookupResult<RegistryRecord> {
@@ -75,16 +101,19 @@ export function lookupCompany(d: Db, uen: string): LookupResult<RegistryRecord> 
 
 type Contact = { email: string; phone: string; address: string };
 
-function newIndividualUser(d: Db, t: IndividualTaxpayer): User {
-  const user: User = { id: nextId(d, "USR"), name: t.fullName, email: t.email, role: "INDIVIDUAL", status: "ACTIVE", taxpayerId: t.id, createdAt: nowIso() };
+function newIndividualUser(d: Db, t: IndividualTaxpayer, passwordHash: string): User {
+  const user: User = { id: nextId(d, "USR"), name: t.fullName, email: t.email, role: "INDIVIDUAL", status: "ACTIVE", taxpayerId: t.id, createdAt: nowIso(), passwordHash };
   d.users.push(user);
   return user;
 }
 
-export function registerCitizen(d: Db, record: NdiRecord, reference: string, contact: Contact): User {
-  validateContact(contact);
+/**
+ * Creates the account once the registered mobile has been verified with a one-time code. Every
+ * detail comes from the NDI record; the taxpayer only sets a password (hashed by the caller).
+ */
+export function registerCitizen(d: Db, record: NdiRecord, reference: string, passwordHash: string): User {
+  if (!passwordHash) throw new ServiceError("Set a password.");
   if (d.taxpayers.some((t) => t.identifierValue === record.cid)) throw new ServiceError("A tax account already exists for this Citizenship ID. Sign in instead.", "CONFLICT");
-  if (emailTaken(d, contact.email)) throw new ServiceError("This email address is already used by another account.", "CONFLICT");
   const t: IndividualTaxpayer = {
     id: nextId(d, "TP"),
     tin: nextReference(d, "TIN"),
@@ -94,26 +123,26 @@ export function registerCitizen(d: Db, record: NdiRecord, reference: string, con
     fullName: record.fullName,
     dateOfBirth: record.dateOfBirth,
     nationality: "Bhutanese",
-    email: contact.email.trim(),
-    phone: contact.phone.trim(),
-    address: contact.address.trim(),
+    email: "",
+    phone: record.mobile,
+    address: `${record.dzongkhag} Dzongkhag`,
     residencyStatus: "NOT_DETERMINED",
     verification: { provider: "NDI", status: "VERIFIED", reference, checkedAt: nowIso(), simulated: true },
     registeredAt: nowIso()
   };
   d.taxpayers.push(t);
   for (const e of d.employees) if (e.identifierValue === t.identifierValue) e.taxpayerId = t.id;
-  const user = newIndividualUser(d, t);
+  const user = newIndividualUser(d, t, passwordHash);
   audit(d, { id: user.id, name: user.name, role: "INDIVIDUAL" }, "TAXPAYER_REGISTERED", "IndividualTaxpayer", t.id, `Citizen taxpayer registered through simulated NDI (${maskId(t.identifierValue)})`);
   notify(d, { userId: user.id }, "Welcome to GMCA Income Tax", `Your Taxpayer Identification Number is ${t.tin}.`, "/profile");
   return user;
 }
 
-export function registerForeign(d: Db, record: ImmigrationRecord, reference: string, contact: Contact): User {
-  validateContact(contact);
+/** Like registerCitizen: details from the Immigration System record, a password from the taxpayer. */
+export function registerForeign(d: Db, record: ImmigrationRecord, reference: string, passwordHash: string): User {
+  if (!passwordHash) throw new ServiceError("Set a password.");
   const ids = [record.permitNumber, record.passportNumber].filter(Boolean) as string[];
   if (d.taxpayers.some((t) => ids.includes(t.identifierValue))) throw new ServiceError("A tax account already exists for this person. Sign in instead.", "CONFLICT");
-  if (emailTaken(d, contact.email)) throw new ServiceError("This email address is already used by another account.", "CONFLICT");
   const t: IndividualTaxpayer = {
     id: nextId(d, "TP"),
     tin: nextReference(d, "TIN"),
@@ -123,9 +152,9 @@ export function registerForeign(d: Db, record: ImmigrationRecord, reference: str
     fullName: record.fullName,
     dateOfBirth: record.dateOfBirth,
     nationality: record.nationality,
-    email: contact.email.trim(),
-    phone: contact.phone.trim(),
-    address: contact.address.trim(),
+    email: "",
+    phone: record.mobile,
+    address: "",
     residencyStatus: "NOT_DETERMINED",
     verification: { provider: "IMMIGRATION", status: "VERIFIED", reference, checkedAt: nowIso(), simulated: true },
     employmentSummary: record.employer ? { employer: record.employer, position: record.position ?? "", since: record.employedSince ?? "", permitExpiry: record.permitExpiry } : undefined,
@@ -133,7 +162,7 @@ export function registerForeign(d: Db, record: ImmigrationRecord, reference: str
   };
   d.taxpayers.push(t);
   for (const e of d.employees) if (ids.includes(e.identifierValue)) e.taxpayerId = t.id;
-  const user = newIndividualUser(d, t);
+  const user = newIndividualUser(d, t, passwordHash);
   audit(d, { id: user.id, name: user.name, role: "INDIVIDUAL" }, "TAXPAYER_REGISTERED", "IndividualTaxpayer", t.id, `Foreign taxpayer registered through simulated Immigration System (${maskId(t.identifierValue)})`);
   notify(d, { userId: user.id }, "Welcome to GMCA Income Tax", `Your Taxpayer Identification Number is ${t.tin}.`, "/profile");
   return user;

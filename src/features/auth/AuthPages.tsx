@@ -8,11 +8,11 @@ import type { User } from "../../domain/types";
 import { formatDate } from "../../lib/format";
 import { cn } from "../../lib/utils";
 import type { ImmigrationRecord, LookupResult, NdiRecord, RegistryRecord } from "../../services/integrations";
-import { checkNewContact, checkRepresentative, lookupCitizen, lookupCompany, lookupForeign, registerCitizen, registerCompany, registerForeign } from "../../services/registration";
+import { checkRepresentative, lookupCitizen, lookupCompany, lookupForeign, registerCitizen, registerCompany, registerForeign } from "../../services/registration";
 import { Button } from "../../shared/gmc/Button";
 import { Alert, Eyebrow, IconTile } from "../../shared/gmc/Layout";
 import { DemoQr } from "../../shared/gmc/Qr";
-import { checkCredentials, issueOtp, maskDestination, otpDestination, SAMPLE_PASSWORD, signInFactor, startNdiSignIn, verifyOtp } from "../../services/auth";
+import { checkCredentials, hashPassword, issueOtp, maskDestination, otpDestination, passwordProblem, SAMPLE_PASSWORD, signInFactor, startNdiSignIn, verifyOtp } from "../../services/auth";
 import type { NdiSignInRequest, OtpChallenge } from "../../services/auth";
 import { RadioGroup, TextField } from "../../shared/gmc/Form";
 import { Stepper } from "../../shared/gmc/Stepper";
@@ -126,12 +126,12 @@ function CredentialsForm({ onSecondStep }: { onSecondStep: (p: Pending) => void 
   const [error, setError] = useState<string>();
   const accounts = DEMO_ACCOUNTS.map((a) => ({ label: a.label as string, user: db.users.find((u) => u.id === a.userId) })).filter((a): a is { label: string; user: User } => !!a.user && a.user.status === "ACTIVE");
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     setError(undefined);
     let user: User;
     try {
-      user = checkCredentials(db, email, password);
+      user = await checkCredentials(db, email, password);
     } catch (err) {
       setError(err instanceof ServiceError ? err.message : "Sign-in failed. Try again.");
       return;
@@ -153,8 +153,8 @@ function CredentialsForm({ onSecondStep }: { onSecondStep: (p: Pending) => void 
           {error}
         </Alert>
       ) : null}
-      <form className="grid gap-4" onSubmit={submit} noValidate>
-        <TextField label="Email" type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+      <form className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
+        <TextField label="Email or ID number" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} hint="Individual taxpayers can use their Citizenship ID, work permit or passport number." />
         <TextField label="Password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         <Button size="lg" type="submit">
           Sign in <ArrowRight />
@@ -416,8 +416,8 @@ function OtpVerification({ destination, submitLabel, onVerified }: { destination
 export function RegisterChooser() {
   useDocumentTitle("Register");
   const options = [
-    { to: "/register/citizen", icon: IdCard, title: "Individual · Bhutanese citizen", body: "Verify with your Citizenship ID through NDI." },
-    { to: "/register/foreign", icon: Globe2, title: "Individual · Foreign national", body: "Verify with your work permit or passport through the Immigration System, then confirm your phone with a one-time code." },
+    { to: "/register/citizen", icon: IdCard, title: "Individual · Bhutanese citizen", body: "Verify your Citizenship ID with NDI and a code sent to your registered mobile." },
+    { to: "/register/foreign", icon: Globe2, title: "Individual · Foreign national", body: "Verify your work permit or passport with the Immigration System and a code sent to your registered mobile." },
     { to: "/register/company", icon: Building2, title: "Company / Employer", body: "Look up your company or sole proprietorship by its registration number, then confirm the representative's phone with a one-time code." }
   ];
   return (
@@ -456,45 +456,63 @@ function SimulatedNotice({ samples }: { system: string; samples: ReactNode }) {
   return <p className="text-sm text-muted">Sample record: {samples}</p>;
 }
 
-function LookupFailure({ result, system }: { result: LookupResult<unknown>; system: string }) {
+function LookupFailure({ result, system, noMatch }: { result: LookupResult<unknown>; system: string; noMatch?: string }) {
   if (result.status === "MATCH") return null;
   return (
     <Alert tone="rejected" title={result.status === "NO_MATCH" ? "No matching record" : `${system} is unavailable`}>
-      {result.status === "NO_MATCH" ? `The ${system} has no record with these details. Check them and try again.` : "The service isn't answering. Try again later."} Reference {result.reference}.
+      {result.status === "NO_MATCH" ? noMatch ?? `The ${system} has no record with these details. Check them and try again.` : "The service isn't answering. Try again later."} Reference {result.reference}.
     </Alert>
   );
 }
 
-function ContactStep({ initialEmail, onSubmit, busyLabel }: { initialEmail?: string; onSubmit: (c: { email: string; phone: string; address: string }) => void; busyLabel: string }) {
-  const [c, setC] = useState({ email: initialEmail ?? "", phone: "", address: "" });
-  return (
-    <form
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSubmit(c);
-      }}
-    >
-      <TextField label="Email" type="email" autoComplete="email" required value={c.email} onChange={(e) => setC({ ...c, email: e.target.value })} />
-      <TextField label="Mobile number" type="tel" autoComplete="tel" required value={c.phone} onChange={(e) => setC({ ...c, phone: e.target.value })} hint="For example +975 17 123 456" />
-      <TextField label="Address in GMC" autoComplete="street-address" value={c.address} onChange={(e) => setC({ ...c, address: e.target.value })} />
-      <div>
-        <Button type="submit">{busyLabel}</Button>
-      </div>
-    </form>
-  );
-}
-
-const STEPS = [
+/** Individuals: identify, verify the mobile registered with the record, then see the details and set a password. */
+const INDIVIDUAL_STEPS = [
   { key: "identify", label: "Identify" },
-  { key: "confirm", label: "Confirm details" },
-  { key: "contact", label: "Contact details" }
+  { key: "verify", label: "Verify mobile" },
+  { key: "password", label: "Details and password" }
 ];
 
-/** Foreign nationals have no NDI identity, so their phone is confirmed with a one-time code instead. */
-const FOREIGN_STEPS = [...STEPS, { key: "verify", label: "Verify phone" }];
-
-type ContactDetails = { email: string; phone: string; address: string };
+/**
+ * After the code is verified: the details from the official record, read-only, and a password.
+ * Nothing here can be edited; a wrong detail is corrected at its source, not in the tax portal.
+ */
+function DetailsAndPassword({ rows, source, signInId, onCreate }: { rows: { label: string; value: ReactNode }[]; source: string; signInId: string; onCreate: (passwordHash: string) => void }) {
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const problem = passwordProblem(password, confirm);
+    if (problem) return setError(problem);
+    setBusy(true);
+    onCreate(await hashPassword(password));
+    setBusy(false);
+  }
+  return (
+    <div className="grid gap-6">
+      <Alert tone="approved" title="Mobile number verified">
+        These details come from the {source}. They can't be changed here; if something is wrong, ask the {source} to correct it.
+      </Alert>
+      <div className="panel p-5">
+        <KeyValue rows={rows} />
+      </div>
+      <form className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
+        <h2 className="font-serif text-xl">Set your password</h2>
+        <p className="text-sm text-muted">
+          You'll sign in with <span className="num font-medium text-fg">{signInId}</span> and this password.
+        </p>
+        <TextField label="Password" type="password" autoComplete="new-password" required className="max-w-sm" value={password} hint="At least 8 characters, with a letter and a number." onChange={(e) => { setPassword(e.target.value); setError(undefined); }} />
+        <TextField label="Confirm password" type="password" autoComplete="new-password" required className="max-w-sm" value={confirm} error={error} onChange={(e) => { setConfirm(e.target.value); setError(undefined); }} />
+        <div>
+          <Button type="submit" disabled={busy}>
+            Create my tax account
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
+}
 
 export function RegisterCitizen() {
   useDocumentTitle("Register · Citizen");
@@ -502,9 +520,10 @@ export function RegisterCitizen() {
   const { signIn } = useSession();
   const [cid, setCid] = useState("");
   const [dob, setDob] = useState("");
+  const [mobile, setMobile] = useState("");
   const [result, setResult] = useState<LookupResult<NdiRecord> | null>(null);
-  const [confirmed, setConfirmed] = useState(false);
-  const step = !result || result.status !== "MATCH" ? "identify" : confirmed ? "contact" : "confirm";
+  const [verified, setVerified] = useState(false);
+  const step = result?.status !== "MATCH" ? "identify" : verified ? "password" : "verify";
   return (
     <PublicFrame>
       <div className="grid gap-8">
@@ -514,46 +533,50 @@ export function RegisterCitizen() {
           </Link>
           <h1 className="display text-[2.25rem]">Register as a Bhutanese citizen</h1>
         </div>
-        <Stepper steps={STEPS} current={step} />
+        <Stepper steps={INDIVIDUAL_STEPS} current={step} />
         {step === "identify" ? (
           <form
             className="grid gap-5"
             onSubmit={(e) => {
               e.preventDefault();
-              const r = runPublic((d) => lookupCitizen(d, cid, dob));
+              const r = runPublic((d) => lookupCitizen(d, cid, dob, mobile));
               if (r) setResult(r);
             }}
           >
-            <SimulatedNotice system="NDI" samples={<><strong>10000000004</strong> with date of birth <strong>18 June 1996</strong>.</>} />
+            <SimulatedNotice system="NDI" samples={<>Citizenship ID <strong>10000000004</strong>, date of birth <strong>18 June 1996</strong>, mobile <strong>+975 17 110 004</strong>.</>} />
             <TextField label="Citizenship ID" inputMode="numeric" required value={cid} onChange={(e) => setCid(e.target.value.replace(/\D/g, "").slice(0, 11))} hint="11 digits" />
             <TextField label="Date of birth" type="date" required value={dob} onChange={(e) => setDob(e.target.value)} />
-            {result ? <LookupFailure result={result} system="NDI" /> : null}
+            <TextField label="Mobile number registered with NDI" type="tel" autoComplete="tel" required value={mobile} onChange={(e) => setMobile(e.target.value)} hint="We send a one-time code to this number to check it's you." />
+            {result ? <LookupFailure result={result} system="NDI" noMatch="These details don't match an NDI record. Check your Citizenship ID, date of birth and the mobile number registered with NDI." /> : null}
             <div>
-              <Button type="submit">Verify with NDI</Button>
+              <Button type="submit">Send verification code</Button>
             </div>
           </form>
         ) : null}
-        {step === "confirm" && result?.status === "MATCH" ? (
+        {step === "verify" && result?.status === "MATCH" ? (
           <div className="grid gap-5">
-            <Alert tone="approved" title="Identity verified with NDI">
-              Reference {result.reference}. These details come from NDI and can't be edited here.
-            </Alert>
-            <div className="panel p-5">
-              <KeyValue rows={[{ label: "Full name", value: result.record.fullName }, { label: "Citizenship ID", value: result.record.cid }, { label: "Date of birth", value: formatDate(result.record.dateOfBirth) }, { label: "Dzongkhag", value: result.record.dzongkhag }]} />
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <Button onClick={() => setConfirmed(true)}>These are my details</Button>
+            <OtpVerification destination={result.record.mobile} submitLabel="Verify" onVerified={() => setVerified(true)} />
+            <div>
               <Button variant="secondary" onClick={() => setResult(null)}>
                 Start again
               </Button>
             </div>
           </div>
         ) : null}
-        {step === "contact" && result?.status === "MATCH" ? (
-          <ContactStep
-            busyLabel="Create my tax account"
-            onSubmit={(c) => {
-              const user = runPublic((d) => registerCitizen(d, result.record, result.reference, c));
+        {step === "password" && result?.status === "MATCH" ? (
+          <DetailsAndPassword
+            source="NDI"
+            signInId={`your Citizenship ID ${result.record.cid}`}
+            rows={[
+              { label: "Full name", value: result.record.fullName },
+              { label: "Citizenship ID", value: result.record.cid },
+              { label: "Date of birth", value: formatDate(result.record.dateOfBirth) },
+              { label: "Gender", value: result.record.gender },
+              { label: "Dzongkhag", value: result.record.dzongkhag },
+              { label: "Mobile", value: result.record.mobile }
+            ]}
+            onCreate={(hash) => {
+              const user = runPublic((d) => registerCitizen(d, result.record, result.reference, hash));
               if (user) signIn(user.id);
             }}
           />
@@ -569,10 +592,12 @@ export function RegisterForeign() {
   const { signIn } = useSession();
   const [type, setType] = useState<"WORK_PERMIT" | "PASSPORT">("WORK_PERMIT");
   const [identifier, setIdentifier] = useState("");
+  const [dob, setDob] = useState("");
+  const [mobile, setMobile] = useState("");
   const [result, setResult] = useState<LookupResult<ImmigrationRecord> | null>(null);
-  const [confirmed, setConfirmed] = useState(false);
-  const [contact, setContact] = useState<ContactDetails | null>(null);
-  const step = !result || result.status !== "MATCH" ? "identify" : !confirmed ? "confirm" : contact ? "verify" : "contact";
+  const [verified, setVerified] = useState(false);
+  const step = result?.status !== "MATCH" ? "identify" : verified ? "password" : "verify";
+  const idLabel = type === "WORK_PERMIT" ? "work permit number" : "passport number";
   return (
     <PublicFrame>
       <div className="grid gap-8">
@@ -582,71 +607,59 @@ export function RegisterForeign() {
           </Link>
           <h1 className="display text-[2.25rem]">Register as a foreign national</h1>
         </div>
-        <Stepper steps={FOREIGN_STEPS} current={step} />
+        <Stepper steps={INDIVIDUAL_STEPS} current={step} />
         {step === "identify" ? (
           <form
             className="grid gap-5"
             onSubmit={(e) => {
               e.preventDefault();
-              const r = runPublic((d) => lookupForeign(d, type, identifier));
+              const r = runPublic((d) => lookupForeign(d, type, identifier, dob, mobile));
               if (r) setResult(r);
             }}
           >
-            <SimulatedNotice system="Immigration System" samples={<>work permit <strong>WP-DEMO-2026-0003</strong> or passport <strong>DEMO-TH-5521</strong>.</>} />
+            <SimulatedNotice system="Immigration System" samples={<>work permit <strong>WP-DEMO-2026-0003</strong>, date of birth <strong>1 December 1984</strong>, mobile <strong>+975 77 220 003</strong>.</>} />
             <RadioGroup legend="Identify with" name="idtype" value={type} onChange={(v) => setType(v)} options={[{ value: "WORK_PERMIT", label: "Work permit" }, { value: "PASSPORT", label: "Passport" }]} />
             <TextField label={type === "WORK_PERMIT" ? "Work permit number" : "Passport number"} required value={identifier} onChange={(e) => setIdentifier(e.target.value.toUpperCase())} />
-            {result ? <LookupFailure result={result} system="Immigration System" /> : null}
+            <TextField label="Date of birth" type="date" required value={dob} onChange={(e) => setDob(e.target.value)} />
+            <TextField label="Mobile number registered with Immigration" type="tel" autoComplete="tel" required value={mobile} onChange={(e) => setMobile(e.target.value)} hint="We send a one-time code to this number to check it's you." />
+            {result ? <LookupFailure result={result} system="Immigration System" noMatch={`These details don't match an Immigration System record. Check your ${idLabel}, date of birth and the mobile number registered with Immigration.`} /> : null}
             <div>
-              <Button type="submit">Verify with Immigration</Button>
+              <Button type="submit">Send verification code</Button>
             </div>
           </form>
         ) : null}
-        {step === "confirm" && result?.status === "MATCH" ? (
+        {step === "verify" && result?.status === "MATCH" ? (
           <div className="grid gap-5">
-            <Alert tone="approved" title="Identity and employment found in the Immigration System">
-              Reference {result.reference}.
-            </Alert>
-            <div className="panel p-5">
-              <KeyValue
-                rows={[
-                  { label: "Full name", value: result.record.fullName },
-                  { label: "Nationality", value: result.record.nationality },
-                  { label: "Passport", value: result.record.passportNumber },
-                  { label: "Work permit", value: result.record.permitNumber ?? "—" },
-                  { label: "Permit valid until", value: formatDate(result.record.permitExpiry) },
-                  { label: "Employer", value: result.record.employer ?? "—" },
-                  { label: "Position", value: result.record.position ?? "—" },
-                  { label: "Employed since", value: formatDate(result.record.employedSince) }
-                ]}
-              />
-            </div>
-            <Alert tone="review">Your tax residency is determined by GMCA. Your nationality alone doesn't change how you are taxed.</Alert>
-            <div className="flex flex-wrap gap-3">
-              <Button onClick={() => setConfirmed(true)}>These are my details</Button>
+            <OtpVerification destination={result.record.mobile} submitLabel="Verify" onVerified={() => setVerified(true)} />
+            <div>
               <Button variant="secondary" onClick={() => setResult(null)}>
                 Start again
               </Button>
             </div>
           </div>
         ) : null}
-        {step === "contact" && result?.status === "MATCH" ? (
-          <ContactStep initialEmail={contact?.email} busyLabel="Send verification code" onSubmit={(c) => { if (runPublic((d) => { checkNewContact(d, c); return true; })) setContact(c); }} />
-        ) : null}
-        {step === "verify" && result?.status === "MATCH" && contact ? (
+        {step === "password" && result?.status === "MATCH" ? (
           <div className="grid gap-5">
-            <OtpVerification
-              destination={contact.phone}
-              submitLabel="Verify and create my tax account"
-              onVerified={() => {
-                const user = runPublic((d) => registerForeign(d, result.record, result.reference, contact));
+            <DetailsAndPassword
+              source="Immigration System"
+              signInId={`your ${idLabel} ${result.record.identifier}`}
+              rows={[
+                { label: "Full name", value: result.record.fullName },
+                { label: "Nationality", value: result.record.nationality },
+                { label: "Date of birth", value: formatDate(result.record.dateOfBirth) },
+                { label: "Passport", value: result.record.passportNumber },
+                { label: "Work permit", value: result.record.permitNumber ?? "—" },
+                { label: "Permit valid until", value: formatDate(result.record.permitExpiry) },
+                { label: "Employer", value: result.record.employer ?? "—" },
+                { label: "Position", value: result.record.position ?? "—" },
+                { label: "Mobile", value: result.record.mobile }
+              ]}
+              onCreate={(hash) => {
+                const user = runPublic((d) => registerForeign(d, result.record, result.reference, hash));
                 if (user) signIn(user.id);
               }}
             />
-            <div>
-              <Button variant="secondary" onClick={() => setContact(null)}>
-                Change contact details
-              </Button>
-            </div>
+            <Alert tone="review">Your tax residency is determined by GMCA. Your nationality alone doesn't change how you are taxed.</Alert>
           </div>
         ) : null}
       </div>

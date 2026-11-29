@@ -8,7 +8,8 @@ import type { IntegrationMode, PaymentOutcome, PlatformConfig } from "../domain/
 
 export type LookupResult<T> = { status: "MATCH"; record: T; reference: string } | { status: "NO_MATCH"; reference: string } | { status: "UNAVAILABLE"; reference: string };
 
-export type NdiRecord = { cid: string; fullName: string; dateOfBirth: string; gender: string; dzongkhag: string; nationality: "Bhutanese" };
+/** `mobile` is the number registered with NDI; sign-up codes go there, never to a number the applicant types. */
+export type NdiRecord = { cid: string; fullName: string; dateOfBirth: string; gender: string; dzongkhag: string; nationality: "Bhutanese"; mobile: string };
 export type ImmigrationRecord = {
   identifierType: "WORK_PERMIT" | "PASSPORT";
   identifier: string;
@@ -21,6 +22,8 @@ export type ImmigrationRecord = {
   employer?: string;
   position?: string;
   employedSince?: string;
+  /** Mobile number registered with the Immigration System; sign-up codes go there. */
+  mobile: string;
 };
 export type RegistryRecord = { uen: string; name: string; type: "COMPANY" | "SOLE_PROPRIETORSHIP"; sector: string; registeredAddress: string; incorporatedOn: string; status: "LIVE"; directors: string[] };
 
@@ -28,7 +31,8 @@ export interface IdentityVerificationProvider {
   verifyCitizen(cid: string, dateOfBirth: string): LookupResult<NdiRecord>;
 }
 export interface ImmigrationVerificationProvider {
-  verifyForeign(type: "WORK_PERMIT" | "PASSPORT", identifier: string): LookupResult<ImmigrationRecord>;
+  /** With `dateOfBirth`, the record must also match it (sign-up); employee checks pass the identifier only. */
+  verifyForeign(type: "WORK_PERMIT" | "PASSPORT", identifier: string, dateOfBirth?: string): LookupResult<ImmigrationRecord>;
 }
 export interface CompanyRegistryProvider {
   lookupCompany(uen: string): LookupResult<RegistryRecord>;
@@ -49,19 +53,19 @@ export type StatementSync = { reference: string; account: string; credits: State
 // ---------- Seeded external records (fictional) ----------
 
 export const NDI_RECORDS: NdiRecord[] = [
-  { cid: "10000000001", fullName: "Karma Dorji", dateOfBirth: "1988-04-12", gender: "Male", dzongkhag: "Sarpang", nationality: "Bhutanese" },
-  { cid: "10000000002", fullName: "Sonam Choden", dateOfBirth: "1992-09-03", gender: "Female", dzongkhag: "Thimphu", nationality: "Bhutanese" },
-  { cid: "10000000003", fullName: "Pema Wangchuk", dateOfBirth: "1985-01-22", gender: "Male", dzongkhag: "Paro", nationality: "Bhutanese" },
-  { cid: "10000000004", fullName: "Dechen Yangzom", dateOfBirth: "1996-06-18", gender: "Female", dzongkhag: "Sarpang", nationality: "Bhutanese" },
-  { cid: "10000000005", fullName: "Tashi Namgay", dateOfBirth: "1990-11-30", gender: "Male", dzongkhag: "Trongsa", nationality: "Bhutanese" }
+  { cid: "10000000001", fullName: "Karma Dorji", dateOfBirth: "1988-04-12", gender: "Male", dzongkhag: "Sarpang", nationality: "Bhutanese", mobile: "+975 17 110 001" },
+  { cid: "10000000002", fullName: "Sonam Choden", dateOfBirth: "1992-09-03", gender: "Female", dzongkhag: "Thimphu", nationality: "Bhutanese", mobile: "+975 17 110 002" },
+  { cid: "10000000003", fullName: "Pema Wangchuk", dateOfBirth: "1985-01-22", gender: "Male", dzongkhag: "Paro", nationality: "Bhutanese", mobile: "+975 17 111 222" },
+  { cid: "10000000004", fullName: "Dechen Yangzom", dateOfBirth: "1996-06-18", gender: "Female", dzongkhag: "Sarpang", nationality: "Bhutanese", mobile: "+975 17 110 004" },
+  { cid: "10000000005", fullName: "Tashi Namgay", dateOfBirth: "1990-11-30", gender: "Male", dzongkhag: "Trongsa", nationality: "Bhutanese", mobile: "+975 17 110 005" }
 ];
 
 export const IMMIGRATION_RECORDS: ImmigrationRecord[] = [
-  { identifierType: "WORK_PERMIT", identifier: "WP-DEMO-2026-0001", fullName: "Anika Rao", dateOfBirth: "1987-02-14", nationality: "Indian", passportNumber: "DEMO-IN-4411", permitNumber: "WP-DEMO-2026-0001", permitExpiry: "2028-03-31", employer: "Gelephu Green Energy Pvt Ltd", position: "Senior Engineer", employedSince: "2025-04-01" },
-  { identifierType: "PASSPORT", identifier: "DEMO-IN-4411", fullName: "Anika Rao", dateOfBirth: "1987-02-14", nationality: "Indian", passportNumber: "DEMO-IN-4411", permitNumber: "WP-DEMO-2026-0001", permitExpiry: "2028-03-31", employer: "Gelephu Green Energy Pvt Ltd", position: "Senior Engineer", employedSince: "2025-04-01" },
-  { identifierType: "WORK_PERMIT", identifier: "WP-DEMO-2026-0002", fullName: "Lucas Tan", dateOfBirth: "1991-07-08", nationality: "Singaporean", passportNumber: "DEMO-SG-7720", permitNumber: "WP-DEMO-2026-0002", permitExpiry: "2027-12-31", employer: "Gelephu Green Energy Pvt Ltd", position: "Finance Manager", employedSince: "2025-09-15" },
-  { identifierType: "WORK_PERMIT", identifier: "WP-DEMO-2026-0003", fullName: "Maya Fischer", dateOfBirth: "1984-12-01", nationality: "German", passportNumber: "DEMO-DE-0093", permitNumber: "WP-DEMO-2026-0003", permitExpiry: "2027-06-30", employer: "Mindful Valley Hospitality", position: "General Manager", employedSince: "2026-01-10" },
-  { identifierType: "PASSPORT", identifier: "DEMO-TH-5521", fullName: "Niran Chaiyaporn", dateOfBirth: "1993-03-25", nationality: "Thai", passportNumber: "DEMO-TH-5521", permitNumber: "WP-DEMO-2026-0004", permitExpiry: "2027-09-30", employer: "Mindful Valley Hospitality", position: "Chef de Cuisine", employedSince: "2026-02-01" }
+  { identifierType: "WORK_PERMIT", identifier: "WP-DEMO-2026-0001", fullName: "Anika Rao", dateOfBirth: "1987-02-14", nationality: "Indian", passportNumber: "DEMO-IN-4411", permitNumber: "WP-DEMO-2026-0001", permitExpiry: "2028-03-31", employer: "Gelephu Green Energy Pvt Ltd", position: "Senior Engineer", employedSince: "2025-04-01", mobile: "+975 77 220 001" },
+  { identifierType: "PASSPORT", identifier: "DEMO-IN-4411", fullName: "Anika Rao", dateOfBirth: "1987-02-14", nationality: "Indian", passportNumber: "DEMO-IN-4411", permitNumber: "WP-DEMO-2026-0001", permitExpiry: "2028-03-31", employer: "Gelephu Green Energy Pvt Ltd", position: "Senior Engineer", employedSince: "2025-04-01", mobile: "+975 77 220 001" },
+  { identifierType: "WORK_PERMIT", identifier: "WP-DEMO-2026-0002", fullName: "Lucas Tan", dateOfBirth: "1991-07-08", nationality: "Singaporean", passportNumber: "DEMO-SG-7720", permitNumber: "WP-DEMO-2026-0002", permitExpiry: "2027-12-31", employer: "Gelephu Green Energy Pvt Ltd", position: "Finance Manager", employedSince: "2025-09-15", mobile: "+975 77 220 002" },
+  { identifierType: "WORK_PERMIT", identifier: "WP-DEMO-2026-0003", fullName: "Maya Fischer", dateOfBirth: "1984-12-01", nationality: "German", passportNumber: "DEMO-DE-0093", permitNumber: "WP-DEMO-2026-0003", permitExpiry: "2027-06-30", employer: "Mindful Valley Hospitality", position: "General Manager", employedSince: "2026-01-10", mobile: "+975 77 220 003" },
+  { identifierType: "PASSPORT", identifier: "DEMO-TH-5521", fullName: "Niran Chaiyaporn", dateOfBirth: "1993-03-25", nationality: "Thai", passportNumber: "DEMO-TH-5521", permitNumber: "WP-DEMO-2026-0004", permitExpiry: "2027-09-30", employer: "Mindful Valley Hospitality", position: "Chef de Cuisine", employedSince: "2026-02-01", mobile: "+975 77 220 004" }
 ];
 
 export const REGISTRY_RECORDS: RegistryRecord[] = [
@@ -94,10 +98,10 @@ export class SeededNdiProvider implements IdentityVerificationProvider {
 
 export class SeededImmigrationProvider implements ImmigrationVerificationProvider {
   constructor(private mode: IntegrationMode) {}
-  verifyForeign(type: "WORK_PERMIT" | "PASSPORT", identifier: string): LookupResult<ImmigrationRecord> {
+  verifyForeign(type: "WORK_PERMIT" | "PASSPORT", identifier: string, dateOfBirth?: string): LookupResult<ImmigrationRecord> {
     const forced = gate(this.mode, "IMM");
     if (forced) return forced;
-    const record = IMMIGRATION_RECORDS.find((r) => r.identifierType === type && r.identifier.toUpperCase() === identifier.trim().toUpperCase());
+    const record = IMMIGRATION_RECORDS.find((r) => r.identifierType === type && r.identifier.toUpperCase() === identifier.trim().toUpperCase() && (dateOfBirth === undefined || r.dateOfBirth === dateOfBirth));
     return record ? { status: "MATCH", record, reference: ref("IMM") } : { status: "NO_MATCH", reference: ref("IMM") };
   }
 }

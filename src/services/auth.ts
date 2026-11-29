@@ -10,11 +10,42 @@ import type { Db, User } from "../domain/types";
  */
 export const SAMPLE_PASSWORD = "Gmca@2026";
 
-export function checkCredentials(d: Db, email: string, password: string): User {
-  const e = email.trim().toLowerCase();
-  if (!e || !password) throw new ServiceError("Enter your email and password.");
-  const user = d.users.find((u) => u.email.toLowerCase() === e);
-  if (!user || password !== SAMPLE_PASSWORD) throw new ServiceError("The email or password is not right. Check them and try again.");
+/** A password needs 8 or more characters with at least one letter and one number. Returns the problem, if any. */
+export function passwordProblem(password: string, confirm?: string): string | undefined {
+  if (password.length < 8) return "Use at least 8 characters.";
+  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) return "Use at least one letter and one number.";
+  if (confirm !== undefined && confirm !== password) return "The two passwords don't match.";
+  return undefined;
+}
+
+const hex = (bytes: ArrayBuffer | Uint8Array) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+/** Salted SHA-256, stored as "sha256$salt$digest". A real deployment keeps passwords in the GMC identity service. */
+export async function hashPassword(password: string, salt = hex(crypto.getRandomValues(new Uint8Array(16)))) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt}:${password}`));
+  return ["sha256", salt, hex(digest)].join("$");
+}
+
+async function passwordMatches(user: User, password: string) {
+  if (!user.passwordHash) return password === SAMPLE_PASSWORD;
+  const salt = user.passwordHash.split("$")[1];
+  return (await hashPassword(password, salt)) === user.passwordHash;
+}
+
+/** Finds the account by email, or by the ID number on the taxpayer record (CID, work permit or passport). */
+export function findAccount(d: Db, login: string): User | undefined {
+  const l = login.trim();
+  if (!l) return undefined;
+  const byEmail = d.users.find((u) => u.email && u.email.toLowerCase() === l.toLowerCase());
+  if (byEmail) return byEmail;
+  const taxpayer = d.taxpayers.find((t) => t.identifierValue.toUpperCase() === l.toUpperCase());
+  return taxpayer ? d.users.find((u) => u.taxpayerId === taxpayer.id) : undefined;
+}
+
+export async function checkCredentials(d: Db, login: string, password: string): Promise<User> {
+  if (!login.trim() || !password) throw new ServiceError("Enter your email or ID number, and your password.");
+  const user = findAccount(d, login);
+  if (!user || !(await passwordMatches(user, password))) throw new ServiceError("The sign-in details are not right. Check them and try again.");
   if (user.status !== "ACTIVE") throw new ServiceError("This account is deactivated. Contact GMCA to reactivate it.");
   return user;
 }

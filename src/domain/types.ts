@@ -21,6 +21,8 @@ export type User = {
   createdAt: string;
   lastSignInAt?: string;
   demoLabel?: string;
+  /** Salted SHA-256 of the password the taxpayer set at sign-up. Seeded accounts have none and use the sample password. */
+  passwordHash?: string;
 };
 
 // ---------- Parties ----------

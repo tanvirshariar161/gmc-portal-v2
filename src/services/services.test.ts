@@ -10,9 +10,9 @@ import { classForCompany, classForTaxpayer, resolveTaxpayerClass } from "./class
 import { createStaffUser, publishRuleSet, setResidency, setStaffRole, setUserStatus, validateRuleSet } from "./admin";
 import { officerForOwner, setOrganizationOfficer } from "./assignments";
 import { buildRuleWorkbook } from "./ruleWorkbook";
-import { checkNewContact, lookupCompany, registerCompany } from "./registration";
+import { checkNewContact, lookupCitizen, lookupCompany, lookupForeign, registerCitizen, registerCompany, registerForeign } from "./registration";
 import { checkOrganizationCsv, importOrganizations, organizationTemplate } from "./organizationImport";
-import { checkCredentials, issueOtp, maskDestination, otpDestination, SAMPLE_PASSWORD, signInFactor, startNdiSignIn, verifyOtp } from "./auth";
+import { checkCredentials, hashPassword, passwordProblem, issueOtp, maskDestination, otpDestination, SAMPLE_PASSWORD, signInFactor, startNdiSignIn, verifyOtp } from "./auth";
 import { corporateIssues, declarationByCurrency, ensureCorporateDraft, ensureDeclaration, saveCorporateDraft, saveDeclarationLines, submitDeclaration } from "./employer";
 import { ensureDraftReturn, payAndSubmit, returnScope, saveDraft, submitReturn, syncDkBankStatement, validateReturn } from "./individual";
 import { initiatePayment, liabilityStatus, recheckPayment, settlePayment } from "./payments";
@@ -333,12 +333,15 @@ describe("return scope", () => {
 });
 
 describe("sign-in", () => {
-  it("checks the password, then asks citizens to approve in Bhutan NDI", () => {
-    expect(() => checkCredentials(d, "karma.dorji@demo.gmca.test", "wrong")).toThrow(/email or password/);
-    const karma = checkCredentials(d, " Karma.Dorji@demo.gmca.test ", SAMPLE_PASSWORD);
+  it("checks the password, then asks citizens to approve in Bhutan NDI", async () => {
+    await expect(checkCredentials(d, "karma.dorji@demo.gmca.test", "wrong")).rejects.toThrow(/sign-in details/);
+    const karma = await checkCredentials(d, " Karma.Dorji@demo.gmca.test ", SAMPLE_PASSWORD);
     expect(signInFactor(d, karma)).toBe("NDI");
     expect(startNdiSignIn(d, karma).status).toBe("WAITING");
-    expect(signInFactor(d, checkCredentials(d, "ugyen.tshering@gmca.demo.test", SAMPLE_PASSWORD))).toBeNull();
+    expect(signInFactor(d, await checkCredentials(d, "ugyen.tshering@gmca.demo.test", SAMPLE_PASSWORD))).toBeNull();
+    // Individual taxpayers can also sign in with their ID number.
+    expect((await checkCredentials(d, "10000000001", SAMPLE_PASSWORD)).id).toBe("usr-karma");
+    expect((await checkCredentials(d, "wp-demo-2026-0001", SAMPLE_PASSWORD)).id).toBe("usr-anika");
     d.config.integrations.ndi = "FORCE_UNAVAILABLE";
     expect(startNdiSignIn(d, karma).status).toBe("UNAVAILABLE");
     d.config.integrations.ndi = "FORCE_NO_MATCH";
@@ -432,6 +435,43 @@ describe("importing organizations", () => {
     expect(rep.companyId).toBe(solar!.id);
     expect(d.companies.filter((c) => c.uen === "GMC-UEN-2026-0101")).toHaveLength(1);
     expect(() => registerCompany(d, found.record, found.reference, { name: "Other", designation: "Director", email: "other@x.test", phone: "+975 17 555 001" })).toThrow(/already has a tax account/);
+  });
+});
+
+describe("individual sign-up", () => {
+  it("needs the ID, date of birth and the mobile registered with NDI, without saying which one is wrong", () => {
+    const wrongPhone = lookupCitizen(d, "10000000004", "1996-06-18", "+975 17 999 999");
+    const wrongDob = lookupCitizen(d, "10000000004", "1996-06-19", "+975 17 110 004");
+    expect(wrongPhone.status).toBe("NO_MATCH");
+    expect(wrongDob.status).toBe("NO_MATCH");
+    const ok = lookupCitizen(d, "10000000004", "1996-06-18", "17110004");
+    expect(ok).toMatchObject({ status: "MATCH", record: { fullName: "Dechen Yangzom", mobile: "+975 17 110 004" } });
+    // An existing account can't be taken over by registering again.
+    expect(() => lookupCitizen(d, "10000000001", "1988-04-12", "+975 17 110 001")).toThrow(/already exists/);
+  });
+
+  it("creates the account from the record and the password the citizen set", async () => {
+    expect(passwordProblem("short1")).toMatch(/8 characters/);
+    expect(passwordProblem("longenough")).toMatch(/letter and one number/);
+    expect(passwordProblem("Gelephu2026", "Gelephu2027")).toMatch(/don't match/);
+    const found = lookupCitizen(d, "10000000004", "1996-06-18", "+975 17 110 004");
+    if (found.status !== "MATCH") throw new Error("no match");
+    const user = registerCitizen(d, found.record, found.reference, await hashPassword("Gelephu2026"));
+    const t = d.taxpayers.find((x) => x.id === user.taxpayerId)!;
+    expect(t).toMatchObject({ fullName: "Dechen Yangzom", identifierValue: "10000000004", phone: "+975 17 110 004", email: "" });
+    expect(user.passwordHash).toMatch(/^sha256\$/);
+    expect((await checkCredentials(d, "10000000004", "Gelephu2026")).id).toBe(user.id);
+    await expect(checkCredentials(d, "10000000004", SAMPLE_PASSWORD)).rejects.toThrow(/sign-in details/);
+  });
+
+  it("does the same for foreign nationals with the Immigration System", async () => {
+    expect(lookupForeign(d, "WORK_PERMIT", "WP-DEMO-2026-0003", "1984-12-01", "+975 17 000 000").status).toBe("NO_MATCH");
+    expect(lookupForeign(d, "WORK_PERMIT", "WP-DEMO-2026-0003", "1984-12-02", "+975 77 220 003").status).toBe("NO_MATCH");
+    const found = lookupForeign(d, "WORK_PERMIT", "wp-demo-2026-0003", "1984-12-01", "+975 77 220 003");
+    if (found.status !== "MATCH") throw new Error("no match");
+    const user = registerForeign(d, found.record, found.reference, await hashPassword("Gelephu2026"));
+    expect(d.taxpayers.find((x) => x.id === user.taxpayerId)).toMatchObject({ fullName: "Maya Fischer", phone: "+975 77 220 003" });
+    expect((await checkCredentials(d, "WP-DEMO-2026-0003", "Gelephu2026")).id).toBe(user.id);
   });
 });
 

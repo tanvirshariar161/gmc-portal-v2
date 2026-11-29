@@ -143,13 +143,14 @@ function base(): Db {
     { id: "usr-kinley", name: "Kinley Wangmo", email: "kinley.wangmo@gmca.demo.test", role: "ASSESSOR", status: "ACTIVE", title: "Senior Tax Officer", createdAt: SEED_AT }
   ];
 
-  const tp = (t: Omit<IndividualTaxpayer, "registeredAt" | "phone" | "address" | "email"> & { email: string }): IndividualTaxpayer => ({ phone: "+975 17 000 000", address: "Gelephu", registeredAt: SEED_AT, ...t });
+  // Phone numbers match the mobiles registered with NDI and the Immigration System (services/integrations).
+  const tp = (t: Omit<IndividualTaxpayer, "registeredAt" | "address" | "email"> & { email: string }): IndividualTaxpayer => ({ address: "Gelephu", registeredAt: SEED_AT, ...t });
   const taxpayers: IndividualTaxpayer[] = [
-    tp({ id: "tp-karma", tin: "TIN-000101", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000001", fullName: "Karma Dorji", dateOfBirth: "1988-04-12", nationality: "Bhutanese", email: "karma.dorji@demo.gmca.test", residencyStatus: "NOT_DETERMINED", verification: verified("NDI", "NDI-SIM-SEED01"), employmentSummary: { employer: "Gelephu Green Energy Pvt Ltd", position: "Site Operations Lead", since: "2025-03-01" } }),
-    tp({ id: "tp-anika", tin: "TIN-000102", category: "FOREIGN", identifierType: "WORK_PERMIT", identifierValue: "WP-DEMO-2026-0001", fullName: "Anika Rao", dateOfBirth: "1987-02-14", nationality: "Indian", email: "anika.rao@demo.gmca.test", residencyStatus: "NOT_DETERMINED", verification: verified("IMMIGRATION", "IMM-SIM-SEED01"), employmentSummary: { employer: "Gelephu Green Energy Pvt Ltd", position: "Senior Engineer", since: "2025-03-01", permitExpiry: "2028-03-31" } }),
-    tp({ id: "tp-sonam", tin: "TIN-000103", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000002", fullName: "Sonam Choden", dateOfBirth: "1992-09-03", nationality: "Bhutanese", email: "sonam.choden@demo.gmca.test", residencyStatus: "NOT_DETERMINED", verification: verified("NDI", "NDI-SIM-SEED02") }),
-    tp({ id: "tp-tashi", tin: "TIN-000104", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000005", fullName: "Tashi Namgay", dateOfBirth: "1990-11-30", nationality: "Bhutanese", email: "tashi.namgay@demo.gmca.test", residencyStatus: "NOT_DETERMINED", verification: verified("NDI", "NDI-SIM-SEED03") }),
-    tp({ id: "tp-lucas", tin: "TIN-000105", category: "FOREIGN", identifierType: "WORK_PERMIT", identifierValue: "WP-DEMO-2026-0002", fullName: "Lucas Tan", dateOfBirth: "1991-07-08", nationality: "Singaporean", email: "lucas.tan@demo.gmca.test", residencyStatus: "NON_RESIDENT", verification: verified("IMMIGRATION", "IMM-SIM-SEED02"), employmentSummary: { employer: "Gelephu Green Energy Pvt Ltd", position: "Finance Manager", since: "2025-09-15", permitExpiry: "2027-12-31" } })
+    tp({ id: "tp-karma", phone: "+975 17 110 001", tin: "TIN-000101", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000001", fullName: "Karma Dorji", dateOfBirth: "1988-04-12", nationality: "Bhutanese", email: "karma.dorji@demo.gmca.test", residencyStatus: "NOT_DETERMINED", verification: verified("NDI", "NDI-SIM-SEED01"), employmentSummary: { employer: "Gelephu Green Energy Pvt Ltd", position: "Site Operations Lead", since: "2025-03-01" } }),
+    tp({ id: "tp-anika", phone: "+975 77 220 001", tin: "TIN-000102", category: "FOREIGN", identifierType: "WORK_PERMIT", identifierValue: "WP-DEMO-2026-0001", fullName: "Anika Rao", dateOfBirth: "1987-02-14", nationality: "Indian", email: "anika.rao@demo.gmca.test", residencyStatus: "NOT_DETERMINED", verification: verified("IMMIGRATION", "IMM-SIM-SEED01"), employmentSummary: { employer: "Gelephu Green Energy Pvt Ltd", position: "Senior Engineer", since: "2025-03-01", permitExpiry: "2028-03-31" } }),
+    tp({ id: "tp-sonam", phone: "+975 17 110 002", tin: "TIN-000103", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000002", fullName: "Sonam Choden", dateOfBirth: "1992-09-03", nationality: "Bhutanese", email: "sonam.choden@demo.gmca.test", residencyStatus: "NOT_DETERMINED", verification: verified("NDI", "NDI-SIM-SEED02") }),
+    tp({ id: "tp-tashi", phone: "+975 17 110 005", tin: "TIN-000104", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000005", fullName: "Tashi Namgay", dateOfBirth: "1990-11-30", nationality: "Bhutanese", email: "tashi.namgay@demo.gmca.test", residencyStatus: "NOT_DETERMINED", verification: verified("NDI", "NDI-SIM-SEED03") }),
+    tp({ id: "tp-lucas", phone: "+975 77 220 002", tin: "TIN-000105", category: "FOREIGN", identifierType: "WORK_PERMIT", identifierValue: "WP-DEMO-2026-0002", fullName: "Lucas Tan", dateOfBirth: "1991-07-08", nationality: "Singaporean", email: "lucas.tan@demo.gmca.test", residencyStatus: "NON_RESIDENT", verification: verified("IMMIGRATION", "IMM-SIM-SEED02"), employmentSummary: { employer: "Gelephu Green Energy Pvt Ltd", position: "Finance Manager", since: "2025-09-15", permitExpiry: "2027-12-31" } })
   ];
 
   const co = (c: Omit<Company, "registeredAt">): Company => ({ ...c, registeredAt: SEED_AT });
@@ -175,7 +176,7 @@ function base(): Db {
   ];
 
   return {
-    schemaVersion: 13,
+    schemaVersion: 14,
     seededAt: new Date().toISOString(),
     counters: {},
     users,
