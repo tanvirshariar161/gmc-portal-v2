@@ -469,14 +469,35 @@ function LookupFailure({ result, system, noMatch }: { result: LookupResult<unkno
 const INDIVIDUAL_STEPS = [
   { key: "identify", label: "Identify" },
   { key: "verify", label: "Verify mobile" },
-  { key: "password", label: "Details and password" }
+  { key: "confirm", label: "Confirm details" },
+  { key: "password", label: "Set password" }
 ];
 
 /**
- * After the code is verified: the details from the official record, read-only, and a password.
- * Nothing here can be edited; a wrong detail is corrected at its source, not in the tax portal.
+ * After the code is verified: the details from the official record, read-only. Nothing can be
+ * edited; a wrong detail is corrected at its source, not in the tax portal.
  */
-function DetailsAndPassword({ rows, source, signInId, onCreate }: { rows: { label: string; value: ReactNode }[]; source: string; signInId: string; onCreate: (passwordHash: string) => void }) {
+function ConfirmDetails({ rows, source, onConfirm, onRestart }: { rows: { label: string; value: ReactNode }[]; source: string; onConfirm: () => void; onRestart: () => void }) {
+  return (
+    <div className="grid gap-6">
+      <Alert tone="approved" title="Mobile number verified">
+        These details come from the {source}. They can't be changed here; if something is wrong, ask the {source} to correct it.
+      </Alert>
+      <div className="panel p-5">
+        <KeyValue rows={rows} />
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <Button onClick={onConfirm}>These are my details</Button>
+        <Button variant="secondary" onClick={onRestart}>
+          Start again
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Last step: the only thing the taxpayer chooses is a password. */
+function SetPassword({ signInId, onCreate, onBack }: { signInId: string; onCreate: (passwordHash: string) => void; onBack: () => void }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string>();
@@ -490,27 +511,21 @@ function DetailsAndPassword({ rows, source, signInId, onCreate }: { rows: { labe
     setBusy(false);
   }
   return (
-    <div className="grid gap-6">
-      <Alert tone="approved" title="Mobile number verified">
-        These details come from the {source}. They can't be changed here; if something is wrong, ask the {source} to correct it.
-      </Alert>
-      <div className="panel p-5">
-        <KeyValue rows={rows} />
+    <form className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
+      <p className="text-[15px]">
+        You'll sign in with <span className="num font-medium">{signInId}</span> and this password.
+      </p>
+      <TextField label="Password" type="password" autoComplete="new-password" required autoFocus className="max-w-sm" value={password} hint="At least 8 characters, with a letter and a number." onChange={(e) => { setPassword(e.target.value); setError(undefined); }} />
+      <TextField label="Confirm password" type="password" autoComplete="new-password" required className="max-w-sm" value={confirm} error={error} onChange={(e) => { setConfirm(e.target.value); setError(undefined); }} />
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" disabled={busy}>
+          Create my tax account
+        </Button>
+        <Button variant="secondary" onClick={onBack}>
+          Back to my details
+        </Button>
       </div>
-      <form className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
-        <h2 className="font-serif text-xl">Set your password</h2>
-        <p className="text-sm text-muted">
-          You'll sign in with <span className="num font-medium text-fg">{signInId}</span> and this password.
-        </p>
-        <TextField label="Password" type="password" autoComplete="new-password" required className="max-w-sm" value={password} hint="At least 8 characters, with a letter and a number." onChange={(e) => { setPassword(e.target.value); setError(undefined); }} />
-        <TextField label="Confirm password" type="password" autoComplete="new-password" required className="max-w-sm" value={confirm} error={error} onChange={(e) => { setConfirm(e.target.value); setError(undefined); }} />
-        <div>
-          <Button type="submit" disabled={busy}>
-            Create my tax account
-          </Button>
-        </div>
-      </form>
-    </div>
+    </form>
   );
 }
 
@@ -523,7 +538,9 @@ export function RegisterCitizen() {
   const [mobile, setMobile] = useState("");
   const [result, setResult] = useState<LookupResult<NdiRecord> | null>(null);
   const [verified, setVerified] = useState(false);
-  const step = result?.status !== "MATCH" ? "identify" : verified ? "password" : "verify";
+  const [confirmed, setConfirmed] = useState(false);
+  const restart = () => { setResult(null); setVerified(false); setConfirmed(false); };
+  const step = result?.status !== "MATCH" ? "identify" : !verified ? "verify" : confirmed ? "password" : "confirm";
   return (
     <PublicFrame>
       <div className="grid gap-8">
@@ -557,16 +574,17 @@ export function RegisterCitizen() {
           <div className="grid gap-5">
             <OtpVerification destination={result.record.mobile} submitLabel="Verify" onVerified={() => setVerified(true)} />
             <div>
-              <Button variant="secondary" onClick={() => setResult(null)}>
+              <Button variant="secondary" onClick={restart}>
                 Start again
               </Button>
             </div>
           </div>
         ) : null}
-        {step === "password" && result?.status === "MATCH" ? (
-          <DetailsAndPassword
+        {step === "confirm" && result?.status === "MATCH" ? (
+          <ConfirmDetails
             source="NDI"
-            signInId={`your Citizenship ID ${result.record.cid}`}
+            onConfirm={() => setConfirmed(true)}
+            onRestart={restart}
             rows={[
               { label: "Full name", value: result.record.fullName },
               { label: "Citizenship ID", value: result.record.cid },
@@ -575,6 +593,12 @@ export function RegisterCitizen() {
               { label: "Dzongkhag", value: result.record.dzongkhag },
               { label: "Mobile", value: result.record.mobile }
             ]}
+          />
+        ) : null}
+        {step === "password" && result?.status === "MATCH" ? (
+          <SetPassword
+            signInId={`your Citizenship ID ${result.record.cid}`}
+            onBack={() => setConfirmed(false)}
             onCreate={(hash) => {
               const user = runPublic((d) => registerCitizen(d, result.record, result.reference, hash));
               if (user) signIn(user.id);
@@ -596,7 +620,9 @@ export function RegisterForeign() {
   const [mobile, setMobile] = useState("");
   const [result, setResult] = useState<LookupResult<ImmigrationRecord> | null>(null);
   const [verified, setVerified] = useState(false);
-  const step = result?.status !== "MATCH" ? "identify" : verified ? "password" : "verify";
+  const [confirmed, setConfirmed] = useState(false);
+  const restart = () => { setResult(null); setVerified(false); setConfirmed(false); };
+  const step = result?.status !== "MATCH" ? "identify" : !verified ? "verify" : confirmed ? "password" : "confirm";
   const idLabel = type === "WORK_PERMIT" ? "work permit number" : "passport number";
   return (
     <PublicFrame>
@@ -632,17 +658,18 @@ export function RegisterForeign() {
           <div className="grid gap-5">
             <OtpVerification destination={result.record.mobile} submitLabel="Verify" onVerified={() => setVerified(true)} />
             <div>
-              <Button variant="secondary" onClick={() => setResult(null)}>
+              <Button variant="secondary" onClick={restart}>
                 Start again
               </Button>
             </div>
           </div>
         ) : null}
-        {step === "password" && result?.status === "MATCH" ? (
+        {step === "confirm" && result?.status === "MATCH" ? (
           <div className="grid gap-5">
-            <DetailsAndPassword
+            <ConfirmDetails
               source="Immigration System"
-              signInId={`your ${idLabel} ${result.record.identifier}`}
+              onConfirm={() => setConfirmed(true)}
+              onRestart={restart}
               rows={[
                 { label: "Full name", value: result.record.fullName },
                 { label: "Nationality", value: result.record.nationality },
@@ -654,13 +681,19 @@ export function RegisterForeign() {
                 { label: "Position", value: result.record.position ?? "—" },
                 { label: "Mobile", value: result.record.mobile }
               ]}
-              onCreate={(hash) => {
-                const user = runPublic((d) => registerForeign(d, result.record, result.reference, hash));
-                if (user) signIn(user.id);
-              }}
             />
             <Alert tone="review">Your tax residency is determined by GMCA. Your nationality alone doesn't change how you are taxed.</Alert>
           </div>
+        ) : null}
+        {step === "password" && result?.status === "MATCH" ? (
+          <SetPassword
+            signInId={`your ${idLabel} ${result.record.identifier}`}
+            onBack={() => setConfirmed(false)}
+            onCreate={(hash) => {
+              const user = runPublic((d) => registerForeign(d, result.record, result.reference, hash));
+              if (user) signIn(user.id);
+            }}
+          />
         ) : null}
       </div>
     </PublicFrame>
