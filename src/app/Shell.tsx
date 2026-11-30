@@ -347,7 +347,7 @@ export function SiteFooter() {
   return (
     <footer className="border-t border-line py-8 text-sm text-muted">
       <div className="page flex items-center justify-between gap-4">
-        <SeliseBlocksLogo className="h-8 w-auto shrink-0 text-black dark:text-[#f5f5f5]" />
+        <SeliseBlocksLogo className="h-10 w-auto shrink-0 text-black dark:text-[#f5f5f5]" />
         <p className="text-right">
           <a href="https://gmc.bt/" target="_blank" rel="noreferrer" className="underline-offset-4 hover:text-fg hover:underline">
             Gelephu Mindfulness City Authority

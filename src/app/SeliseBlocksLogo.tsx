@@ -1,12 +1,11 @@
 /**
- * "Built with SELISE Blocks" badge. The mark keeps its brand blue; the lettering and outline use
+ * "Built with SELISE Blocks" badge. The mark keeps its brand blue; the lettering uses
  * currentColor, so callers set the text colour (black on light, light grey on dark).
  */
 export function SeliseBlocksLogo({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 188 55" fill="none" className={className} role="img" aria-label="Built with SELISE Blocks">
+    <svg viewBox="20 11 148 32" fill="none" className={className} role="img" aria-label="Built with SELISE Blocks">
       <title>Built with SELISE Blocks</title>
-      <rect x="0.671106" y="0.672571" width="185.803" height="52.8201" rx="9.34211" stroke="currentColor" strokeOpacity="0.2" strokeWidth="1.34236" />
       <path d="M41.8182 17.7031V22.881L35.4026 25.129V19.8679L41.8182 17.7031Z" fill="#2D86C7" />
       <path d="M41.3932 17.2182L35.1096 19.3389L21.6714 14.0195L28.3847 11.9844L41.3932 17.2182Z" fill="#2D86C7" />
       <path d="M34.7996 19.8545V25.1067L28.0308 22.2689V27.7613L21.2258 24.7969V14.4727L34.7996 19.8545Z" fill="#2D86C7" />
