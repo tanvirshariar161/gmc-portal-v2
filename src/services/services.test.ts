@@ -3,7 +3,11 @@ import { buildSeed } from "../domain/seed";
 import type { Actor } from "../domain/store";
 import type { Db } from "../domain/types";
 import { formatAmount, toMinor } from "../lib/money";
-import { addAdjustment, assignToMe, completeAssessment, recordVerification, requestInformation, respondToRequest, startReview } from "./assessment";
+import { addAdjustment, assessmentFigures, assignToMe, closeRequest, completeAssessment, finishChecking, recordCheck, requestInformation, respondToRequest, sendReminder, startReview } from "./assessment";
+import { checklistFor } from "./checklist";
+import { conversationsFor, sendMessage, startConversation, unreadIn } from "./chat";
+import { addPersonalNote, addTask, concerns, officerWork, setTaskDone, tasksOf } from "./officerWork";
+import { setDocumentReview } from "./documents";
 import { bracketFor, calculateCorporate, calculateIndividual, monthlyTds, progressiveTax, ruleSetForYear } from "./calc";
 import { convert } from "./currency";
 import { classForCompany, classForTaxpayer, resolveTaxpayerClass } from "./classification";
@@ -55,8 +59,8 @@ describe("seed", () => {
 describe("currency", () => {
   it("keeps the original and converts with the latest rate on or before the date", () => {
     const c = convert(d.config, toMinor(1000), "SGD", "2026-03-31");
-    expect(c).toMatchObject({ originalMinor: 100000, currency: "SGD", reportingCurrency: "BTN", status: "CONVERTED", rate: 75, rateDate: "2026-01-01", reportingMinor: toMinor(75_000) });
-    expect(convert(d.config, toMinor(1000), "USD", "2025-06-30")).toMatchObject({ rate: 100, reportingMinor: toMinor(100_000) });
+    expect(c).toMatchObject({ originalMinor: 100000, currency: "SGD", reportingCurrency: "USD", status: "CONVERTED", rate: 0.75, rateDate: "2026-01-01", reportingMinor: toMinor(750) });
+    expect(convert(d.config, toMinor(100_000), "BTN", "2025-06-30")).toMatchObject({ rate: 0.01, reportingMinor: toMinor(1_000) });
   });
   it("reports pending when no rate is configured", () => {
     const c = convert(d.config, toMinor(50), "GBP", "2026-06-30");
@@ -68,54 +72,54 @@ describe("currency", () => {
 describe("calculation engine", () => {
   const rules = () => ruleSetForYear(d.ruleSets, 2026);
   it("applies progressive demo bands", () => {
-    // Nu 4,000,000: nothing on the first Nu 1,000,000, 5% of Nu 2,000,000, 7% of Nu 1,000,000.
-    expect(progressiveTax(toMinor(4_000_000), rules().individualBands)).toBe(toMinor(100_000 + 70_000));
+    // $40,000: nothing on the first $10,000, 5% of $20,000, 7% of $10,000.
+    expect(progressiveTax(toMinor(40_000), rules().individualBands)).toBe(toMinor(1_000 + 700));
   });
   it("uses the GMCA TDS table: inclusive upper limits, rate on the whole month", () => {
-    const r = (nu: number) => bracketFor(toMinor(nu), rules().tdsBands)?.ratePct;
-    expect([r(100_000), r(100_000.01), r(300_000), r(300_000.01), r(2_500_000), r(2_500_000.01)]).toEqual([0, 2, 2, 5, 5, 10]);
-    expect(monthlyTds(toMinor(420_000), rules(), classForTaxpayer(rules(), { category: "CITIZEN", residencyStatus: "NOT_DETERMINED" }, 2026)).tdsMinor).toBe(toMinor(21_000));
+    const r = (usd: number) => bracketFor(toMinor(usd), rules().tdsBands)?.ratePct;
+    expect([r(1_000), r(1_000.01), r(3_000), r(3_000.01), r(25_000), r(25_000.01)]).toEqual([0, 2, 2, 5, 5, 10]);
+    expect(monthlyTds(toMinor(4_200), rules(), classForTaxpayer(rules(), { category: "CITIZEN", residencyStatus: "NOT_DETERMINED" }, 2026)).tdsMinor).toBe(toMinor(210));
   });
-  it("puts US dollar pay on the brackets at US$1 = Nu 100", () => {
-    const nuOf = (usd: number) => convert(d.config, toMinor(usd), "USD", "2026-05-31").reportingMinor!;
-    const r = (usd: number) => bracketFor(nuOf(usd), rules().tdsBands)?.ratePct;
-    expect([r(1_000), r(1_001), r(3_000), r(3_001), r(25_000), r(25_001)]).toEqual([0, 2, 2, 5, 5, 10]);
+  it("puts ngultrum pay on the US dollar brackets at Nu 100 = US$1", () => {
+    const usdOf = (nu: number) => convert(d.config, toMinor(nu), "BTN", "2026-05-31").reportingMinor!;
+    const r = (nu: number) => bracketFor(usdOf(nu), rules().tdsBands)?.ratePct;
+    expect([r(100_000), r(100_100), r(300_000), r(300_100), r(2_500_000), r(2_500_100)]).toEqual([0, 2, 2, 5, 5, 10]);
   });
   it("caps reliefs, excludes exempt income and nets TDS", () => {
     const s = calculateIndividual(
       {
-        employment: [{ employerName: "X", months: 12, grossMinor: toMinor(4_000_000), tdsMinor: toMinor(100_000), healthMinor: 0, currency: "BTN", source: "EMPLOYER_DECLARATIONS" }],
+        employment: [{ employerName: "X", months: 12, grossMinor: toMinor(40_000), tdsMinor: toMinor(1_000), healthMinor: 0, currency: "USD", source: "EMPLOYER_DECLARATIONS" }],
         incomeSources: [{ id: "a", category: "GIFT", description: "Gift", payer: "", amountMinor: toMinor(5000), currency: "USD", periodFrom: "", periodTo: "", classification: "EXEMPT", conversion: convert(d.config, toMinor(5000), "USD", "2026-12-31"), supportingDocIds: [] }],
-        reliefs: [{ id: "r", reliefKey: "SPOUSE", declaredMinor: toMinor(500_000), note: "", docIds: [] }],
+        reliefs: [{ id: "r", reliefKey: "SPOUSE", declaredMinor: toMinor(5_000), note: "", docIds: [] }],
         citizenship: "CITIZEN",
         residency: "NOT_DETERMINED",
         year: 2026
       },
       rules(),
-      "BTN"
+      "USD"
     );
-    // Spouse relief is capped at Nu 200,000.
-    expect(s.taxMinor).toBe(progressiveTax(toMinor(3_800_000), rules().individualBands));
-    expect(s.balanceMinor).toBe(s.taxMinor - toMinor(100_000));
+    // Spouse relief is capped at $2,000.
+    expect(s.taxMinor).toBe(progressiveTax(toMinor(38_000), rules().individualBands));
+    expect(s.balanceMinor).toBe(s.taxMinor - toMinor(1_000));
     expect(s.warnings.join(" ")).toMatch(/cap/);
   });
   it("applies the non-resident rate only when GMCA recorded non-residency", () => {
-    const input = { employment: [{ employerName: "X", months: 12, grossMinor: toMinor(8_000_000), tdsMinor: 0, healthMinor: 0, currency: "BTN", source: "EMPLOYER_DECLARATIONS" as const }], incomeSources: [], reliefs: [], citizenship: "FOREIGN" as const, year: 2026 };
-    expect(calculateIndividual({ ...input, residency: "NON_RESIDENT" }, rules(), "BTN").taxMinor).toBe(0);
-    expect(calculateIndividual({ ...input, residency: "NOT_DETERMINED" }, rules(), "BTN").taxMinor).toBeGreaterThan(0);
+    const input = { employment: [{ employerName: "X", months: 12, grossMinor: toMinor(80_000), tdsMinor: 0, healthMinor: 0, currency: "USD", source: "EMPLOYER_DECLARATIONS" as const }], incomeSources: [], reliefs: [], citizenship: "FOREIGN" as const, year: 2026 };
+    expect(calculateIndividual({ ...input, residency: "NON_RESIDENT" }, rules(), "USD").taxMinor).toBe(0);
+    expect(calculateIndividual({ ...input, residency: "NOT_DETERMINED" }, rules(), "USD").taxMinor).toBeGreaterThan(0);
   });
   it("applies an approved incentive rate", () => {
-    const f = { revenueMinor: toMinor(100_000_000), otherIncomeMinor: 0, expensesMinor: toMinor(60_000_000), adjustments: [] };
+    const f = { revenueMinor: toMinor(1_000_000), otherIncomeMinor: 0, expensesMinor: toMinor(600_000), adjustments: [] };
     const company = classForCompany(rules(), "COMPANY", 2026);
-    expect(calculateCorporate(f, rules(), company, undefined, "BTN").taxMinor).toBe(toMinor(6_000_000));
-    expect(calculateCorporate(f, rules(), company, d.incentives[0], "BTN").taxMinor).toBe(toMinor(2_000_000));
+    expect(calculateCorporate(f, rules(), company, undefined, "USD").taxMinor).toBe(toMinor(60_000));
+    expect(calculateCorporate(f, rules(), company, d.incentives[0], "USD").taxMinor).toBe(toMinor(20_000));
   });
 });
 
 describe("taxpayer classes and tax items", () => {
   const rules = () => ruleSetForYear(d.ruleSets, 2026);
   const admin = () => actor("usr-admin");
-  const input = { employment: [{ employerName: "X", months: 12, grossMinor: toMinor(8_000_000), tdsMinor: 0, healthMinor: 0, currency: "BTN", source: "EMPLOYER_DECLARATIONS" as const }], incomeSources: [], reliefs: [], residency: "NOT_DETERMINED" as const };
+  const input = { employment: [{ employerName: "X", months: 12, grossMinor: toMinor(80_000), tdsMinor: 0, healthMinor: 0, currency: "USD", source: "EMPLOYER_DECLARATIONS" as const }], incomeSources: [], reliefs: [], residency: "NOT_DETERMINED" as const };
 
   it("seeds a publishable rule set", () => {
     expect(() => validateRuleSet(rules())).not.toThrow();
@@ -126,23 +130,23 @@ describe("taxpayer classes and tax items", () => {
     const foreign = { regime: "INDIVIDUAL" as const, citizenship: "FOREIGN" as const, residency: "NOT_DETERMINED" as const };
     expect(resolveTaxpayerClass(r, foreign, 2030).key).toBe("IND_NON_CITIZEN_2030");
     expect(resolveTaxpayerClass(r, foreign, 2031).key).toBe("IND_STANDARD");
-    expect(calculateIndividual({ ...input, citizenship: "FOREIGN", year: 2030 }, r, "BTN").taxMinor).toBe(0);
-    expect(calculateIndividual({ ...input, citizenship: "CITIZEN", year: 2030 }, r, "BTN").taxMinor).toBeGreaterThan(0);
+    expect(calculateIndividual({ ...input, citizenship: "FOREIGN", year: 2030 }, r, "USD").taxMinor).toBe(0);
+    expect(calculateIndividual({ ...input, citizenship: "CITIZEN", year: 2030 }, r, "USD").taxMinor).toBeGreaterThan(0);
   });
   it("leaves foreign-source income out for a class taxed on GMC-source income only", () => {
     const r = structuredClone(rules());
     r.taxpayerClasses.find((c) => c.key === "IND_STANDARD")!.incomeScope = "GMC_SOURCE";
     const src = { id: "f", category: "FOREIGN_EMPLOYMENT", description: "Payslips", payer: "", amountMinor: toMinor(20_000), currency: "USD", periodFrom: "", periodTo: "", classification: "TAXABLE" as const, conversion: convert(d.config, toMinor(20_000), "USD", "2026-12-31"), supportingDocIds: [] };
-    const s = calculateIndividual({ ...input, incomeSources: [src], citizenship: "CITIZEN", year: 2026 }, r, "BTN");
-    expect(s.figures!.taxableMinor).toBe(toMinor(8_000_000));
+    const s = calculateIndividual({ ...input, incomeSources: [src], citizenship: "CITIZEN", year: 2026 }, r, "USD");
+    expect(s.figures!.taxableMinor).toBe(toMinor(80_000));
     expect(s.lines.some((l) => l.key === "out-of-scope")).toBe(true);
   });
   it("taxes a business class on the Income Tax Act bands when configured", () => {
     const r = structuredClone(rules());
     const sole = r.taxpayerClasses.find((c) => c.key === "CORP_SOLE_PROP")!;
     Object.assign(sole, { rateBasis: "INDIVIDUAL_BANDS", flatRatePct: null });
-    const f = { revenueMinor: toMinor(4_000_000), otherIncomeMinor: 0, expensesMinor: 0, adjustments: [] };
-    expect(calculateCorporate(f, r, sole, undefined, "BTN").taxMinor).toBe(progressiveTax(toMinor(4_000_000), r.individualBands));
+    const f = { revenueMinor: toMinor(40_000), otherIncomeMinor: 0, expensesMinor: 0, adjustments: [] };
+    expect(calculateCorporate(f, r, sole, undefined, "USD").taxMinor).toBe(progressiveTax(toMinor(40_000), r.individualBands));
   });
   it("publishes a changed catalogue as a new version and rejects broken ones", () => {
     const base = rules();
@@ -166,7 +170,7 @@ describe("permissions", () => {
   });
   it("stops an assessor acting on a case assigned to someone else", () => {
     const lucas = d.assessments.find((a) => a.owner.id === "tp-lucas")!;
-    expect(() => startReview(d, actor("usr-ugyen"), lucas.id)).toThrow(/Assign/);
+    expect(() => startReview(d, actor("usr-ugyen"), lucas.id)).toThrow(/Pick up/);
     expect(() => assignToMe(d, actor("usr-ugyen"), lucas.id)).toThrow(/assigned to Kinley/);
   });
   it("stops an administrator assessing", () => {
@@ -194,23 +198,112 @@ describe("individual return submission", () => {
     expect(() => saveDraft(d, karma, ret.id, { declarationAccepted: false })).toThrow(/submitted/);
   });
 
-  it("runs request → response → completion → liability", () => {
+  it("checks, asks, assesses with an income adjustment and issues the notice", () => {
     const ugyen = actor("usr-ugyen");
     const tashiCase = d.assessments.find((a) => a.owner.id === "tp-tashi")!;
     assignToMe(d, ugyen, tashiCase.id);
     startReview(d, ugyen, tashiCase.id);
-    const req = requestInformation(d, ugyen, tashiCase.id, "Send invoices", ["Invoices"]);
-    expect(() => completeAssessment(d, ugyen, tashiCase.id, "x")).toThrow(/response/);
+    // The platform ticks identity, completeness and the calculation; officer judgement items stay open.
+    const items = checklistFor(d, tashiCase);
+    expect(items.find((x) => x.key === "identity")?.done).toBe(true);
+    expect(items.find((x) => x.key === "calculation")?.done).toBe(true);
+    expect(items.find((x) => x.key === "otherIncome")?.done).toBe(false);
+    expect(() => finishChecking(d, ugyen, tashiCase.id)).toThrow(/still to check/);
+    // Ask for something; checking can't finish until the answer is reviewed.
+    const req = requestInformation(d, ugyen, tashiCase.id, "Send invoices", ["Invoices"], undefined, "otherIncome");
+    expect(req.checkKey).toBe("otherIncome");
+    sendReminder(d, ugyen, req.id, "2099-01-01");
+    expect(req.reminders).toHaveLength(1);
+    expect(req.dueDate).toBe("2099-01-01");
+    expect(() => finishChecking(d, ugyen, tashiCase.id)).toThrow(/still open/);
     respondToRequest(d, actor("usr-tashi"), req.id, "Attached", []);
-    startReview(d, ugyen, tashiCase.id);
-    recordVerification(d, ugyen, tashiCase.id, "VERIFIED", "");
-    addAdjustment(d, ugyen, tashiCase.id, "Unreported interest", toMinor(10_000), "Found on bank statement");
-    completeAssessment(d, ugyen, tashiCase.id, "Assessed with one adjustment.");
+    expect(tashiCase.status).toBe("RESPONSE_RECEIVED");
+    closeRequest(d, ugyen, req.id);
+    expect(tashiCase.status).toBe("UNDER_REVIEW");
+    // Adjustments belong to the assessment, not the checking.
+    expect(() => addAdjustment(d, ugyen, tashiCase.id, "INCOME", "x", toMinor(1), "y")).toThrow(/Finish checking/);
+    for (const doc of d.documents.filter((x) => !x.generated && x.related.kind === "INDIVIDUAL_RETURN" && x.related.id === tashiCase.returnId)) setDocumentReview(d, ugyen, doc.id, "ACCEPTED");
+    recordCheck(d, ugyen, tashiCase.id, "otherIncome", "ISSUE", "Interest on the statement is not declared.");
+    recordCheck(d, ugyen, tashiCase.id, "reliefs", "OK", "");
+    finishChecking(d, ugyen, tashiCase.id);
+    expect(tashiCase.status).toBe("CHECKED");
+    expect(() => completeAssessment(d, ugyen, tashiCase.id, "ADJUSTED", "x")).toThrow(/at least one adjustment/);
+    // $30,000 income less a $1,000 relief is $29,000 chargeable: $950 tax, paid with the return.
+    // $10,000 more income makes $39,000: $1,000 + 7% of $9,000 = $1,630, so $680 is left to pay.
+    addAdjustment(d, ugyen, tashiCase.id, "INCOME", "Unreported interest", toMinor(10_000), "Found on bank statement");
+    const f = assessmentFigures(d, tashiCase);
+    expect(f.declared.taxMinor).toBe(toMinor(950));
+    expect(f.taxMinor).toBe(toMinor(1_630));
+    expect(f.balanceMinor).toBe(toMinor(680));
+    expect(() => completeAssessment(d, ugyen, tashiCase.id, "AS_FILED", "x")).toThrow(/Remove them/);
+    completeAssessment(d, ugyen, tashiCase.id, "ADJUSTED", "Assessed with one adjustment.");
     expect(tashiCase.status).toBe("COMPLETED");
     expect(tashiCase.noaDocId).toBeTruthy();
-    // Tashi paid the estimated balance with the return, so only the adjustment is owed.
-    expect(tashiCase.outcome!.prepaidMinor).toBeGreaterThan(0);
-    expect(d.liabilities.find((l) => l.sourceId === tashiCase.id)?.amountMinor).toBe(toMinor(10_000));
+    const l = d.liabilities.find((x) => x.sourceId === tashiCase.id)!;
+    expect(l.amountMinor).toBe(toMinor(680));
+    // One month to pay (s.85); 30 days to object for an individual (s.76(3)).
+    expect(l.dueDate).toBe(tashiCase.outcome!.paymentDueDate);
+    expect(tashiCase.outcome!.objectionDueDate > tashiCase.outcome!.at.slice(0, 10)).toBe(true);
+  });
+
+  it("puts late answers and responses at the top of the officer's work", () => {
+    const work = officerWork(d, "usr-ugyen");
+    const first = work.now.slice(0, 2).map((w) => w.name).sort();
+    expect(first).toEqual(["Chimi Dema", "Sonam Choden"]);
+    expect(work.now.find((w) => w.name === "Chimi Dema")).toMatchObject({ action: "Follow up", overdue: true });
+    expect(work.now.find((w) => w.name === "Sonam Choden")).toMatchObject({ action: "Review the response" });
+    // Tashi has no employer, so nobody owns the case yet: it is offered to pick up.
+    expect(work.now.find((w) => w.name === "Tashi Namgay")).toMatchObject({ action: "Pick up and check" });
+  });
+});
+
+describe("officer tools", () => {
+  it("allows several requests on a case and tracks the case status across them", () => {
+    const ugyen = actor("usr-ugyen");
+    const c = d.assessments.find((a) => a.owner.id === "tp-tashi")!;
+    assignToMe(d, ugyen, c.id);
+    const r1 = requestInformation(d, ugyen, c.id, "Send invoices", ["Invoices"]);
+    const r2 = requestInformation(d, ugyen, c.id, "Send the school fee receipts", ["Receipts"]);
+    expect(c.status).toBe("INFO_REQUIRED");
+    respondToRequest(d, actor("usr-tashi"), r1.id, "Attached", []);
+    expect(c.status).toBe("RESPONSE_RECEIVED");
+    closeRequest(d, ugyen, r1.id);
+    expect(c.status).toBe("INFO_REQUIRED");
+    closeRequest(d, ugyen, r2.id);
+    expect(c.status).toBe("UNDER_REVIEW");
+  });
+
+  it("links notes and to-dos to a taxpayer, directly or through a case", () => {
+    const ugyen = actor("usr-ugyen");
+    const sonamCase = d.assessments.find((a) => a.owner.id === "tp-sonam")!;
+    const n = addPersonalNote(d, ugyen, "Prefers email", { about: { kind: "INDIVIDUAL", id: "tp-sonam" } });
+    const t = addTask(d, ugyen, { title: "Call Sonam", assessmentId: sonamCase.id });
+    expect(t.about).toEqual({ kind: "INDIVIDUAL", id: "tp-sonam" });
+    expect(concerns(d, n, { kind: "INDIVIDUAL", id: "tp-sonam" })).toBe(true);
+    expect(concerns(d, t, { kind: "INDIVIDUAL", id: "tp-karma" })).toBe(false);
+  });
+
+  it("keeps to-dos private to their officer", () => {
+    const ugyen = actor("usr-ugyen");
+    addTask(d, ugyen, { title: "Call the employer", dueDate: "2026-12-01" });
+    const t = tasksOf(d, "usr-ugyen").find((x) => x.title === "Call the employer")!;
+    expect(() => setTaskDone(d, actor("usr-kinley"), t.id, true)).toThrow(/not found/);
+    setTaskDone(d, ugyen, t.id, true);
+    expect(t.done).toBe(true);
+    expect(() => addTask(d, actor("usr-karma"), { title: "x" })).toThrow(/role/);
+  });
+
+  it("keeps officer conversations away from taxpayers", () => {
+    const ugyen = actor("usr-ugyen");
+    const sonam = actor("usr-sonam");
+    const staff = startConversation(d, ugyen, { kind: "STAFF", subject: "Sonam's relief", staffIds: ["usr-kinley"], text: "Is a renewed certificate enough?" });
+    expect(conversationsFor(d, sonam).some((c) => c.id === staff.id)).toBe(false);
+    expect(() => sendMessage(d, sonam, staff.id, "hi")).toThrow(/not found/);
+    expect(unreadIn(staff, "usr-kinley")).toBe(1);
+    const withTaxpayer = conversationsFor(d, sonam).find((c) => c.kind === "TAXPAYER")!;
+    sendMessage(d, sonam, withTaxpayer.id, "Sending the letter now.");
+    expect(unreadIn(withTaxpayer, "usr-ugyen")).toBeGreaterThan(0);
+    expect(() => startConversation(d, sonam, { kind: "TAXPAYER", subject: "x", text: "y", owner: { kind: "INDIVIDUAL", id: "tp-sonam" } })).toThrow(/Only GMCA/);
   });
 });
 
@@ -260,7 +353,7 @@ describe("employer declaration", () => {
     expect(anikaLine.currency).toBe("INR");
     saveDeclarationLines(d, pema, decl.id, decl.lines.map((l) => ({ employeeId: l.employeeId, amountMinor: l.amountMinor || toMinor(1000), currency: l.employeeId === "emp-karma" ? "EUR" : l.currency })));
     const karmaLine = decl.lines.find((l) => l.employeeId === "emp-karma")!;
-    expect(karmaLine.conversion).toMatchObject({ currency: "EUR", rate: 120 });
+    expect(karmaLine.conversion).toMatchObject({ currency: "EUR", rate: 1.2, reportingMinor: Math.round(karmaLine.amountMinor * 1.2) });
     submitDeclaration(d, pema, decl.id);
     expect(decl.reference).toMatch(/^TDS-202611-/);
     expect(d.liabilities.find((l) => l.id === decl.liabilityId)?.amountMinor).toBe(decl.calculation!.balanceMinor);
@@ -268,13 +361,13 @@ describe("employer declaration", () => {
 });
 
 describe("easy numbers", () => {
-  it("pays round salaries that convert to round ngultrum", () => {
+  it("pays round salaries that convert to round US dollars", () => {
     const oct = d.monthlyDeclarations.find((x) => x.companyId === "co-gge" && x.period === "2026-10")!;
-    const nu = Object.fromEntries(oct.lines.map((l) => [l.employeeId, l.conversion!.reportingMinor]));
-    expect(nu).toMatchObject({ "emp-karma": toMinor(500_000), "emp-anika": toMinor(1_000_000), "emp-sonam": toMinor(500_000), "emp-lucas": toMinor(3_000_000) });
-    expect(oct.lines.find((l) => l.employeeId === "emp-karma")).toMatchObject({ tdsMinor: toMinor(25_000), healthMinor: toMinor(5_000) });
-    // Totals come out round too: Nu 8,000,000 pay, Nu 250,000 TDS, Nu 80,000 health.
-    expect(oct.calculation!.lines.map((l) => l.amountMinor)).toEqual([toMinor(8_000_000), toMinor(250_000), toMinor(80_000), toMinor(330_000)]);
+    const usd = Object.fromEntries(oct.lines.map((l) => [l.employeeId, l.conversion!.reportingMinor]));
+    expect(usd).toMatchObject({ "emp-karma": toMinor(5_000), "emp-anika": toMinor(10_000), "emp-sonam": toMinor(5_000), "emp-lucas": toMinor(30_000) });
+    expect(oct.lines.find((l) => l.employeeId === "emp-karma")).toMatchObject({ tdsMinor: toMinor(250), healthMinor: toMinor(50) });
+    // Totals come out round too: $80,000 pay, $2,500 TDS, $800 health.
+    expect(oct.calculation!.lines.map((l) => l.amountMinor)).toEqual([toMinor(80_000), toMinor(2_500), toMinor(800), toMinor(3_300)]);
   });
 });
 
@@ -282,8 +375,8 @@ describe("declaration by pay currency", () => {
   it("adds up pay and the amount due per currency, matching the total", () => {
     const oct = d.monthlyDeclarations.find((x) => x.companyId === "co-gge" && x.period === "2026-10")!;
     const rows = declarationByCurrency(oct);
-    expect(rows.map((r) => r.currency).sort()).toEqual(["BTN", "INR", "SGD", "USD"]);
-    expect(rows.find((r) => r.currency === "USD")).toMatchObject({ employees: 2, payMinor: toMinor(25_000), reportingMinor: toMinor(2_500_000) });
+    expect(rows.map((r) => r.currency).sort()).toEqual(["INR", "SGD", "USD"]);
+    expect(rows.find((r) => r.currency === "USD")).toMatchObject({ employees: 4, payMinor: toMinor(40_000), reportingMinor: toMinor(40_000) });
     expect(rows.reduce((s, r) => s + r.dueMinor, 0)).toBe(oct.calculation!.balanceMinor);
   });
 });
@@ -316,7 +409,7 @@ describe("return scope", () => {
     const ret = d.individualReturns.find((r) => r.taxpayerId === "tp-karma" && r.year === 2026)!;
     syncDkBankStatement(d, karma, ret.id);
     syncDkBankStatement(d, karma, ret.id);
-    expect(ret.incomeSources.filter((s) => s.statementSource === "DK_BANK").map((s) => [s.category, s.conversion?.reportingMinor])).toEqual([["RENTAL", toMinor(900_000)], ["INTEREST", toMinor(100_000)]]);
+    expect(ret.incomeSources.filter((s) => s.statementSource === "DK_BANK").map((s) => [s.category, s.conversion?.reportingMinor])).toEqual([["RENTAL", toMinor(9_000)], ["INTEREST", toMinor(1_000)]]);
     expect(validateReturn(d, ret).filter((i) => i.step === "income")).toEqual([]);
   });
 
@@ -483,7 +576,7 @@ describe("rule impact workbook", () => {
     expect(String.fromCharCode(wb.bytes[0]!, wb.bytes[1]!)).toBe("PK");
     expect(wb.sheets.map((s) => s.name)).toEqual(["Read me", "Individual tax", "Monthly TDS", "Reliefs", "Classification", "Corporate tax", "Currencies"]);
     const ind = wb.sheets[1]!;
-    expect(ind.rows[5]).toEqual(["Monthly salary (Nu)", { v: 500_000, style: "input" }]);
+    expect(ind.rows[5]).toEqual(["Monthly salary (US$)", { v: 5_000, style: "input" }]);
     expect(JSON.stringify(ind.rows)).toContain("'Monthly TDS'!$B$");
     expect(new TextDecoder().decode(wb.bytes)).toContain('activeTab="3"');
   });
@@ -517,7 +610,7 @@ describe("foreign taxpayer happy path", () => {
     const anika = actor("usr-anika");
     const ret = ensureDraftReturn(d, anika, 2026);
     saveDraft(d, anika, ret.id, { declarationAccepted: true });
-    expect(ret.calculation!.balanceMinor).toBe(toMinor(170_000));
+    expect(ret.calculation!.balanceMinor).toBe(toMinor(1_700));
     settlePayment(d, anika, payAndSubmit(d, anika, ret.id).id, "SUCCESS");
     expect(ret.submissionStatus).toBe("SUBMITTED");
   });

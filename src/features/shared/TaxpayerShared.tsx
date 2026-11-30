@@ -1,7 +1,7 @@
 import { Download, FileText, Inbox, Landmark, Lock, Printer, ShieldAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, navigate, useActor, useDb, useDocumentTitle, useRun, useSession } from "../../app/core";
+import { Link, navigate, useActor, useDb, useDocumentTitle, useLocation, useRun, useSession } from "../../app/core";
 import { canViewOwner, requireDocument } from "../../domain/permissions";
 import { ServiceError, type Actor } from "../../domain/store";
 import type { Db, Payment, TaxDocument } from "../../domain/types";
@@ -9,6 +9,8 @@ import { formatDate, formatDateTime, formatPeriod } from "../../lib/format";
 import { formatAmount, formatMoney, minorToInput, parseAmountInput } from "../../lib/money";
 import { cn } from "../../lib/utils";
 import { caseLabel, respondToRequest } from "../../services/assessment";
+import { conversationsFor, unreadIn } from "../../services/chat";
+import { ConversationThread } from "./Conversation";
 import { CATEGORY_LABEL } from "../../services/documents";
 import { initiatePayment, liabilityStatus, outstanding, recheckPayment, settlePayment } from "../../services/payments";
 import { Button } from "../../shared/gmc/Button";
@@ -48,7 +50,7 @@ export function PaymentsPage() {
           empty="Nothing is owed. Assessed balances and monthly declarations appear here."
           columns={[
             { key: "ref", header: "Reference", cell: (r) => <span className="num">{r.liability.reference}</span> },
-            { key: "desc", header: "For", cell: (r) => r.liability.description },
+            { key: "desc", header: "For", cell: (r) => <span className="grid">{r.liability.description}{r.liability.dueDate && r.outstanding > 0 ? <span className="text-xs text-muted">Pay by {formatDate(r.liability.dueDate, "short")}</span> : null}</span> },
             { key: "amount", header: "Amount", align: "right", cell: (r) => formatMoney(r.liability.amountMinor, r.liability.currency) },
             { key: "out", header: "Outstanding", align: "right", cell: (r) => formatMoney(r.outstanding, r.liability.currency) },
             { key: "status", header: "Status", cell: (r) => <PaymentBadge status={r.status} /> },
@@ -443,24 +445,24 @@ function GeneratedBody({ db, doc }: { db: Db; doc: TaxDocument }) {
     const l = a.liabilityId ? db.liabilities.find((x) => x.id === a.liabilityId) : undefined;
     return (
       <CertificateFrame doc={doc} kind="Notice of Assessment">
-        <KeyValue rows={[...who, { label: "Return", value: reference }, { label: "Year", value: String(a.year) }, { label: "Assessed by", value: userName(db, a.outcome.by) }, { label: "Assessed on", value: formatDate(a.outcome.at) }]} />
+        <KeyValue rows={[...who, { label: "Return", value: reference }, { label: "Year", value: String(a.year) }, { label: "Assessment", value: a.outcome.basis === "AS_FILED" ? "Return accepted as filed (s.72(2)(a))" : "Assessed with adjustments (s.72(2)(b))" }, { label: "Assessed by", value: userName(db, a.outcome.by) }, { label: "Assessed on", value: formatDate(a.outcome.at) }]} />
         <div className="border border-line">
           <table className="w-full text-sm">
             <caption className="sr-only">Assessment</caption>
             <tbody>
-              <tr className="border-b border-line-soft">
-                <th scope="row" className="px-4 py-2.5 text-left font-normal">Tax as calculated on the return</th>
-                <td className="num px-4 py-2.5 text-right">{formatMoney(a.outcome.assessedTaxMinor - a.adjustments.reduce((s, x) => s + x.amountMinor, 0))}</td>
-              </tr>
               {a.adjustments.map((x) => (
                 <tr key={x.id} className="border-b border-line-soft">
                   <th scope="row" className="px-4 py-2.5 text-left font-normal">
                     Adjustment · {x.label}
-                    <span className="block text-xs text-muted">{x.reason}</span>
+                    <span className="block text-xs text-muted">{x.kind === "INCOME" ? "Change to chargeable income" : "Change to the TDS credit"}. {x.reason}</span>
                   </th>
-                  <td className="num px-4 py-2.5 text-right align-top">{formatMoney(x.amountMinor)}</td>
+                  <td className="num px-4 py-2.5 text-right align-top">{x.amountMinor > 0 ? "+" : ""}{formatMoney(x.amountMinor)}</td>
                 </tr>
               ))}
+              <tr className="border-b border-line-soft">
+                <th scope="row" className="px-4 py-2.5 text-left font-normal">Chargeable income</th>
+                <td className="num px-4 py-2.5 text-right">{formatMoney(a.outcome.chargeableMinor)}</td>
+              </tr>
               <tr className="border-b border-line-soft font-medium">
                 <th scope="row" className="px-4 py-2.5 text-left">Assessed tax</th>
                 <td className="num px-4 py-2.5 text-right">{formatMoney(a.outcome.assessedTaxMinor)}</td>
@@ -483,7 +485,10 @@ function GeneratedBody({ db, doc }: { db: Db; doc: TaxDocument }) {
           </table>
         </div>
         <p className="text-sm leading-relaxed">{a.outcome.summary}</p>
-        {l ? <p className="text-sm text-muted">Liability {l.reference}.</p> : null}
+        <div className="grid gap-1 text-sm leading-relaxed">
+          {a.outcome.balanceMinor > 0 ? <p><strong className="font-medium">Payment:</strong> pay {formatMoney(a.outcome.balanceMinor)} by {formatDate(a.outcome.paymentDueDate)}{l ? ` (liability ${l.reference})` : ""} through the portal or DK Bank. Tax is payable within one month even if you object (Income Tax Act 2025, s.85).</p> : <p>No further tax is payable for this year.</p>}
+          <p><strong className="font-medium">Your right to object:</strong> if you disagree, write to GMCA stating the grounds of your objection by {formatDate(a.outcome.objectionDueDate)} ({a.returnKind === "CORPORATE" ? "2 months" : "30 days"} from this notice, s.76(3)).</p>
+        </div>
       </CertificateFrame>
     );
   }
@@ -596,6 +601,7 @@ export function MessagesPage() {
           ) : null
         }
       />
+      {user!.role === "INDIVIDUAL" || user!.role === "EMPLOYER" ? <GmcaConversations /> : null}
       {notes.length === 0 ? (
         <EmptyState icon={Inbox} title="No messages yet">
           Submission confirmations, assessment updates and payment results appear here.
@@ -630,6 +636,40 @@ export function MessagesPage() {
   );
 }
 
+/** Conversations GMCA tax officers started with this taxpayer. The taxpayer can reply. */
+function GmcaConversations() {
+  const db = useDb();
+  const actor = useActor();
+  const { query } = useLocation();
+  const convs = conversationsFor(db, actor);
+  const [openId, setOpenId] = useState<string | null>(query.get("c") ?? conversationsFor(db, actor)[0]?.id ?? null);
+  if (!convs.length) return null;
+  const open = convs.find((c) => c.id === openId);
+  return (
+    <Section title="Conversations with GMCA" description="Questions and updates from your tax officer. Reply here.">
+      <div className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
+        <ul className="grid self-start border border-line bg-surface">
+          {convs.map((c) => {
+            const n = unreadIn(c, actor.id);
+            return (
+              <li key={c.id} className="border-b border-line-soft last:border-0">
+                <button type="button" aria-current={c.id === openId ? "true" : undefined} onClick={() => setOpenId(c.id)} className={cn("grid w-full gap-0.5 px-4 py-3 text-left text-sm hover:bg-sunk", c.id === openId && "bg-brand-50")}>
+                  <span className="flex items-center justify-between gap-2">
+                    <span className={cn(n ? "font-medium" : "text-fg-2")}>{c.subject}</span>
+                    {n ? <span className="grid min-w-5 place-items-center rounded-full bg-primary px-1.5 text-[11px] font-medium text-white">{n}</span> : null}
+                  </span>
+                  <span className="text-xs text-muted">{formatDateTime(c.messages[c.messages.length - 1]?.at)}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="border border-line bg-surface p-5">{open ? <ConversationThread key={open.id} db={db} conv={open} staffView={false} /> : <p className="text-sm text-muted">Choose a conversation to read it.</p>}</div>
+      </div>
+    </Section>
+  );
+}
+
 function markAll(d: Db, userId: string, ids: string[]) {
   for (const n of d.notifications) if (ids.includes(n.id) && !n.readBy.includes(userId)) n.readBy.push(userId);
 }
@@ -653,7 +693,7 @@ export function RequestPage({ id }: { id: string }) {
       <PageHeader title="Additional Information Required" lead={`GMCA is reviewing ${reference} and needs more from you.`} back={back} />
       <div className="grid max-w-3xl gap-6">
         <div className="panel grid gap-4 p-5">
-          <KeyValue rows={[{ label: "Request", value: req.reference }, { label: "Respond by", value: formatDate(req.dueDate) }, { label: "From", value: userName(db, req.requestedBy) }, { label: "Sent", value: formatDateTime(req.requestedAt) }]} />
+          <KeyValue rows={[{ label: "Request", value: req.reference }, { label: "Respond by", value: formatDate(req.dueDate) }, { label: "From", value: userName(db, req.requestedBy) }, { label: "Sent", value: formatDateTime(req.requestedAt) }, ...(req.reminders.length ? [{ label: "Reminders", value: `${req.reminders.length}, last on ${formatDate(req.reminders[req.reminders.length - 1]!.at)}` }] : [])]} />
           <p className="whitespace-pre-line text-[15px] leading-relaxed">{req.message}</p>
           {req.requiredDocuments.length ? (
             <div>

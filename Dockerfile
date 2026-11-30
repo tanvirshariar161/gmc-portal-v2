@@ -1,4 +1,4 @@
-# Blocks Release builds this image from the repository root. Version 2 is a static demo:
+# Blocks Release builds this image from the repository root. Version 3 is a static demo:
 # all data stays in the browser, so it needs no Blocks environment variables.
 FROM node:22-alpine AS builder
 

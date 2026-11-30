@@ -452,7 +452,7 @@ function BandsEditor({ label, bands, onChange }: { label: string; bands: Band[];
         className="w-fit"
         onClick={() => {
           const last = bands[bands.length - 1]!;
-          const split = last.fromMinor + 100_000_000;
+          const split = last.fromMinor + 10_000_000;
           onChange([...bands.slice(0, -1), { ...last, toMinor: split }, { fromMinor: split, toMinor: null, ratePct: last.ratePct }]);
         }}
       >

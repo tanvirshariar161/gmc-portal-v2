@@ -315,7 +315,7 @@ export function submitCorporate(d: Db, actor: Actor, id: string) {
   r.submittedBy = actor.id;
   r.reference = nextReference(d, "CIT", r.year);
   r.ackDocId = generateDocument(d, actor.id, "SUBMISSION_ACK", `Acknowledgement Certificate · Corporate Income Tax Return ${r.year}`, owner, { kind: "CORPORATE_RETURN", id: r.id }).id;
-  const assessment = { id: nextId(d, "ASM"), returnKind: "CORPORATE" as const, returnId: r.id, owner, year: r.year, status: "NOT_ASSIGNED" as const, notes: [], adjustments: [], createdAt: now };
+  const assessment = { id: nextId(d, "ASM"), returnKind: "CORPORATE" as const, returnId: r.id, owner, year: r.year, status: "NOT_ASSIGNED" as const, checks: {}, notes: [], adjustments: [], createdAt: now };
   d.assessments.push(assessment);
   r.assessmentId = assessment.id;
   const officerId = autoAssign(d, assessment);

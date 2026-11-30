@@ -14,6 +14,7 @@ import { RadioGroup, SelectField, TextField } from "../../shared/gmc/Form";
 import { ActionCard, Alert, StatusBadge } from "../../shared/gmc/Layout";
 import { DataTable } from "../../shared/gmc/Table";
 import { openRequestsFor } from "../shared/queries";
+import { GmcaUpdates } from "../shared/GmcaUpdates";
 import { PayrollCsvImport } from "./PayrollCsvImport";
 import { Forbidden } from "../shared/TaxpayerShared";
 import { DkBankLogo } from "../../shared/gmc/DkBankLogo";
@@ -60,11 +61,7 @@ export function EmployerOverview() {
   return (
     <>
       <PageHeader title={company.name} lead={`${company.type === "SOLE_PROPRIETORSHIP" ? "Sole proprietorship" : "UEN"} ${company.uen} · ${company.sector}`} />
-      {requests.map((r) => (
-        <Alert key={r.id} tone="action" title="GMCA needs more information" action={<Button size="sm" onClick={() => navigate(`/requests/${r.id}`)}>Respond</Button>}>
-          {r.message.slice(0, 160)} Respond by <strong>{formatDate(r.dueDate)}</strong>.
-        </Alert>
-      ))}
+      <GmcaUpdates owner={owner} />
       <section className="grid border border-line bg-surface lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="grid content-between gap-6 p-6 sm:p-8">
           <div className="grid gap-2">

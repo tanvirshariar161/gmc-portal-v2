@@ -20,7 +20,7 @@ export function progressiveTax(amount: Minor, bands: Band[]): Minor {
   return roundHalfUp(tax);
 }
 
-/** Monthly TDS brackets are inclusive at the top: up to Nu 100,000 is 0%, over Nu 100,000 up to Nu 300,000 is 2%, and so on. */
+/** Monthly TDS brackets are inclusive at the top: up to $1,000 is 0%, over $1,000 up to $3,000 is 2%, and so on. */
 /** Band-by-band working for the "Your tax" table. */
 export function bandBreakdown(amount: Minor, bands: Band[]) {
   return bands.map((b) => {
@@ -36,6 +36,16 @@ export function bracketFor(amount: Minor, bands: Band[]): Band | undefined {
 
 export function pct(amount: Minor, ratePct: number): Minor {
   return roundHalfUp(amount * (ratePct / 100));
+}
+
+/** Tax on an individual's chargeable income for their class. Returns and assessments both use it. */
+export function individualTax(chargeable: Minor, rules: TaxRuleSet, cls: Pick<TaxpayerClass, "rateBasis" | "flatRatePct">): Minor {
+  return cls.rateBasis === "FLAT" ? pct(chargeable, cls.flatRatePct!) : progressiveTax(chargeable, rules.individualBands);
+}
+
+/** Tax on a business's chargeable income: an approved incentive rate replaces the class rate. */
+export function corporateTax(chargeable: Minor, rules: TaxRuleSet, cls: TaxpayerClass, incentive: CompanyTaxIncentive | undefined): Minor {
+  return incentive ? pct(chargeable, incentive.ratePct) : individualTax(chargeable, rules, cls);
 }
 
 // ---------- Individual ----------
@@ -101,14 +111,8 @@ export function calculateIndividual(input: IndividualInput, rules: TaxRuleSet, r
   const chargeable = Math.max(0, taxableIncome - reliefTotal);
   lines.push({ key: "chargeable", label: "Chargeable income", amountMinor: chargeable, tone: "sub" });
 
-  let tax: Minor;
-  if (cls.rateBasis === "FLAT") {
-    tax = pct(chargeable, cls.flatRatePct!);
-    lines.push({ key: "tax", label: `Tax at the ${cls.label} rate (${cls.flatRatePct}%)`, amountMinor: tax, tone: "total" });
-  } else {
-    tax = progressiveTax(chargeable, rules.individualBands);
-    lines.push({ key: "tax", label: "Tax on chargeable income (Income Tax Act bands)", amountMinor: tax, tone: "total" });
-  }
+  const tax = individualTax(chargeable, rules, cls);
+  lines.push({ key: "tax", label: cls.rateBasis === "FLAT" ? `Tax at the ${cls.label} rate (${cls.flatRatePct}%)` : "Tax on chargeable income (Income Tax Act bands)", amountMinor: tax, tone: "total" });
   assumptions.push(`Taxpayer class: ${cls.label} (${describeRate(cls)}), from GMCA's recorded residency (${input.residency.toLowerCase().replace("_", " ")}) and citizenship.`);
 
   if (tdsMinor) lines.push({ key: "tds", label: "Less TDS reported by employers", amountMinor: -tdsMinor, tone: "credit" });
@@ -203,7 +207,7 @@ export function calculateCorporate(f: CorporateFinancials, rules: TaxRuleSet, cl
   }
   const chargeable = Math.max(0, profit + adj);
   lines.push({ key: "chargeable", label: "Chargeable income", amountMinor: chargeable, tone: "sub" });
-  const tax = incentive ? pct(chargeable, incentive.ratePct) : cls.rateBasis === "FLAT" ? pct(chargeable, cls.flatRatePct!) : progressiveTax(chargeable, rules.individualBands);
+  const tax = corporateTax(chargeable, rules, cls, incentive);
   lines.push({
     key: "tax",
     label: incentive ? `Corporate tax at approved incentive rate (${incentive.ratePct}%)` : cls.rateBasis === "FLAT" ? `Corporate tax at the ${cls.label} rate (${cls.flatRatePct}%)` : `Tax at the Income Tax Act bands (${cls.label})`,

@@ -188,7 +188,7 @@ export function submitReturn(d: Db, actor: Actor, returnId: string) {
   ret.lastSavedAt = now;
   const ack = generateDocument(d, actor.id, "SUBMISSION_ACK", `Acknowledgement Certificate · Individual Income Tax Return ${ret.year}`, owner(ret), { kind: "INDIVIDUAL_RETURN", id: ret.id });
   ret.ackDocId = ack.id;
-  const assessment = { id: nextId(d, "ASM"), returnKind: "INDIVIDUAL" as const, returnId: ret.id, owner: owner(ret), year: ret.year, status: "NOT_ASSIGNED" as const, notes: [], adjustments: [], createdAt: now };
+  const assessment = { id: nextId(d, "ASM"), returnKind: "INDIVIDUAL" as const, returnId: ret.id, owner: owner(ret), year: ret.year, status: "NOT_ASSIGNED" as const, checks: {}, notes: [], adjustments: [], createdAt: now };
   d.assessments.push(assessment);
   ret.assessmentId = assessment.id;
   const officerId = autoAssign(d, assessment);

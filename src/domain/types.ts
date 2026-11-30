@@ -329,10 +329,41 @@ export type CorporateTaxReturn = {
 
 // ---------- Assessment ----------
 
-export type AssessmentStatus = "NOT_ASSIGNED" | "ASSIGNED" | "UNDER_REVIEW" | "INFO_REQUIRED" | "RESPONSE_RECEIVED" | "COMPLETED";
+/**
+ * Assessment follows the GMC Income Tax Act 2025: the officer first checks the return (UNDER_REVIEW,
+ * with information requests under s.64 when something is missing), then makes the assessment
+ * (s.72(2): accept the return, or assess with adjustments) and serves the Notice of Assessment (s.76).
+ * CHECKED means checking is finished and the case is ready to assess.
+ */
+export type AssessmentStatus = "NOT_ASSIGNED" | "ASSIGNED" | "UNDER_REVIEW" | "INFO_REQUIRED" | "RESPONSE_RECEIVED" | "CHECKED" | "COMPLETED";
 export type ReturnKind = "INDIVIDUAL" | "CORPORATE";
 
-export type AssessmentAdjustment = { id: ID; label: string; amountMinor: Minor; reason: string; by: ID; at: string };
+/** One item of the checking list, as the officer recorded it. Items the platform checks itself need no record unless the officer disagrees. */
+export type CheckRecord = { result: "OK" | "ISSUE"; note: string; by: ID; at: string };
+
+/**
+ * INCOME changes the chargeable income (unreported income, a relief or expense disallowed); the engine
+ * recalculates the tax under the rule set the return was filed with. CREDIT changes the TDS credit.
+ */
+export type AdjustmentKind = "INCOME" | "CREDIT";
+export type AssessmentAdjustment = { id: ID; kind: AdjustmentKind; label: string; amountMinor: Minor; reason: string; by: ID; at: string };
+
+export type AssessmentOutcome = {
+  /** s.72(2)(a) accepted as filed, or (b) assessed with the officer's adjustments. */
+  basis: "AS_FILED" | "ADJUSTED";
+  chargeableMinor: Minor;
+  assessedTaxMinor: Minor;
+  creditsMinor: Minor;
+  prepaidMinor?: Minor;
+  balanceMinor: Minor;
+  summary: string;
+  /** s.85: payable within one month after the notice is served. */
+  paymentDueDate: string;
+  /** s.76(3): objection within 30 days (2 months for a company) of service. */
+  objectionDueDate: string;
+  by: ID;
+  at: string;
+};
 
 export type Assessment = {
   id: ID;
@@ -343,10 +374,12 @@ export type Assessment = {
   status: AssessmentStatus;
   assignedTo?: ID;
   assignedAt?: string;
-  calculationVerified?: { by: ID; at: string; result: "VERIFIED" | "ISSUE_FLAGGED"; note: string };
+  checks: Record<string, CheckRecord>;
+  checkedAt?: string;
+  /** Internal case notes, visible to GMCA tax officers only. */
   notes: { id: ID; by: ID; at: string; text: string }[];
   adjustments: AssessmentAdjustment[];
-  outcome?: { assessedTaxMinor: Minor; creditsMinor: Minor; prepaidMinor?: Minor; balanceMinor: Minor; summary: string; by: ID; at: string };
+  outcome?: AssessmentOutcome;
   noaDocId?: ID;
   liabilityId?: ID;
   createdAt: string;
@@ -368,9 +401,43 @@ export type InformationRequest = {
   dueDate: string;
   requestedBy: ID;
   requestedAt: string;
+  /** The checking-list item that raised the request, if any. */
+  checkKey?: string;
   status: "OPEN" | "RESPONDED" | "CLOSED";
   letterDocId?: ID;
   response?: { by: ID; at: string; message: string; docIds: ID[] };
+  /** Follow-ups the officer sent while waiting, each with the due date it set. */
+  reminders: { at: string; by: ID; dueDate: string }[];
+};
+
+// ---------- Tax officer workspace ----------
+
+/** A to-do an officer keeps for themselves, optionally about a case. */
+/** `about` links it to a taxpayer or company, so it shows on their record. */
+export type OfficerTask = { id: ID; ownerId: ID; title: string; dueDate?: string; assessmentId?: ID; about?: OwnerRef; done: boolean; createdAt: string; doneAt?: string };
+
+/** A private note an officer keeps for themselves. Case notes live on the assessment instead. */
+export type OfficerNote = { id: ID; ownerId: ID; text: string; at: string; assessmentId?: ID; about?: OwnerRef };
+
+export type ChatMessage = { id: ID; by: ID; at: string; text: string };
+
+/**
+ * STAFF: tax officers talking to each other. TAXPAYER: GMCA and a taxpayer (or a company's
+ * representatives). Taxpayers only ever see TAXPAYER conversations about themselves.
+ */
+export type Conversation = {
+  id: ID;
+  kind: "STAFF" | "TAXPAYER";
+  subject: string;
+  /** Officers taking part. For TAXPAYER conversations, the officers who wrote in it. */
+  staffIds: ID[];
+  owner?: OwnerRef;
+  assessmentId?: ID;
+  messages: ChatMessage[];
+  /** Last time each user read the conversation. */
+  readAt: Record<ID, string>;
+  createdBy: ID;
+  createdAt: string;
 };
 
 // ---------- Liabilities and payments ----------
@@ -389,6 +456,8 @@ export type Liability = {
   amountMinor: Minor;
   currency: string;
   paidMinor: Minor;
+  /** Assessed balances: the payment date in the Notice of Assessment. */
+  dueDate?: string;
   createdAt: string;
 };
 
@@ -580,6 +649,9 @@ export type Db = {
   assessments: Assessment[];
   officerAssignments: OfficerAssignment[];
   infoRequests: InformationRequest[];
+  officerTasks: OfficerTask[];
+  officerNotes: OfficerNote[];
+  conversations: Conversation[];
   liabilities: Liability[];
   payments: Payment[];
   documents: TaxDocument[];

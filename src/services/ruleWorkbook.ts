@@ -7,8 +7,8 @@ import { CITIZENSHIP_LABEL, ENTITY_LABEL, findTaxpayerClass, RESIDENCY_LABEL } f
  * taxpayer and a demo company with live Excel formulas. Changing a yellow cell (a salary, a band,
  * a rate, a relief limit) shows the effect on the tax straight away. Nothing in the file changes
  * the portal. With the published rules and the default inputs, the demo taxpayer's result matches
- * Karma Dorji's 2026 return in the portal (Nu 60,000 to pay) and the demo company's matches
- * Gelephu Green Energy's 2025 corporate return (Nu 5,000,000).
+ * Karma Dorji's 2026 return in the portal ($600 to pay) and the demo company's matches
+ * Gelephu Green Energy's 2025 corporate return ($50,000).
  */
 
 export type WorkbookFocus = "rates" | "reliefs" | "classification" | "incentives" | "currency";
@@ -19,15 +19,15 @@ const FOCUS_SHEET: Record<WorkbookFocus, string> = { rates: SHEETS.individual, r
 /** Demo inputs. They mirror the seeded sample records so the workbook and the portal agree. */
 const DEMO = {
   person: "Karma Dorji (sample citizen, residency not determined)",
-  monthlySalary: 500_000,
+  monthlySalary: 5_000,
   months: 10,
-  otherIncome: 1_000_000,
+  otherIncome: 10_000,
   company: "Gelephu Green Energy Pvt Ltd (sample company)",
   companyId: "co-gge",
-  revenue: 250_000_000,
-  otherCompanyIncome: 8_000_000,
-  expenses: 160_000_000,
-  addBack: 2_000_000,
+  revenue: 2_500_000,
+  otherCompanyIncome: 80_000,
+  expenses: 1_600_000,
+  addBack: 20_000,
   foreignPay: 1_000_000,
   foreignCurrency: "INR"
 };
@@ -63,7 +63,7 @@ class SheetBuilder {
  * computed columns. `amount` is the absolute reference of the amount the bands apply to.
  */
 function bandTable(s: SheetBuilder, bands: Band[], amount: string, mode: "PROGRESSIVE" | "WHOLE_AMOUNT") {
-  s.add(...header("From (Nu)", "Up to (Nu)", "Rate %", mode === "PROGRESSIVE" ? "Amount in band" : "Applies (1 = yes)", mode === "PROGRESSIVE" ? "Tax in band" : "Tax"));
+  s.add(...header("From (US$)", "Up to (US$)", "Rate %", mode === "PROGRESSIVE" ? "Amount in band" : "Applies (1 = yes)", mode === "PROGRESSIVE" ? "Tax in band" : "Tax"));
   const first = s.rows.length + 1;
   bands.forEach((b, i) => {
     const row = first + i;
@@ -92,7 +92,7 @@ export function buildRuleWorkbook(db: Db, rules: TaxRuleSet, focus: WorkbookFocu
   rel.add(...title(`Reliefs and deductions · ${year}`));
   rel.add(...note("Enter what the demo taxpayer claims. A blank limit means no limit; set Available to No to switch a relief off."));
   rel.gap();
-  rel.add(...header("Relief", "Limit (Nu)", "Available", "Demo claim (Nu)", "Allowed (Nu)"));
+  rel.add(...header("Relief", "Limit (US$)", "Available", "Demo claim (US$)", "Allowed (US$)"));
   const relFirst = rel.rows.length + 1;
   rules.reliefs.forEach((r, i) => {
     const row = relFirst + i;
@@ -106,7 +106,7 @@ export function buildRuleWorkbook(db: Db, rules: TaxRuleSet, focus: WorkbookFocu
   tds.add(...title(`Monthly TDS and health contribution · ${year}`));
   tds.add(...note(rules.tdsMethod === "BRACKET_WHOLE_AMOUNT" ? "Method: the rate of the bracket the month's pay falls in applies to the whole pay. Each bracket includes its upper limit." : "Method: progressive, each part of the month's pay taxed at its band's rate."));
   tds.gap();
-  const payRow = tds.add("Monthly salary (Nu, from Individual tax)", f(sheetRef(SHEETS.individual, 1, 6)));
+  const payRow = tds.add("Monthly salary (US$, from Individual tax)", f(sheetRef(SHEETS.individual, 1, 6)));
   const healthRow = tds.add("Health contribution %", inputRate(rules.healthRatePct));
   tds.add("Health contribution applies to", rules.healthAppliesTo === "ALL" ? "All employees (the demo taxpayer is a citizen)" : "Bhutanese employees only (the demo taxpayer is a citizen)");
   tds.gap();
@@ -128,10 +128,10 @@ export function buildRuleWorkbook(db: Db, rules: TaxRuleSet, focus: WorkbookFocu
   ind.gap();
   ind.add(...header("Demo taxpayer", ""));
   ind.add("Name", DEMO.person);
-  const salary = ind.add("Monthly salary (Nu)", input(DEMO.monthlySalary));
+  const salary = ind.add("Monthly salary (US$)", input(DEMO.monthlySalary));
   const months = ind.add("Months worked in the year", { v: DEMO.months, style: "inputRate" });
-  const other = ind.add("Other taxable income (Nu)", input(DEMO.otherIncome));
-  const reliefs = ind.add("Reliefs allowed (Nu, from Reliefs)", f(sheetRef(SHEETS.reliefs, 4, relTotalRow)));
+  const other = ind.add("Other taxable income (US$)", input(DEMO.otherIncome));
+  const reliefs = ind.add("Reliefs allowed (US$, from Reliefs)", f(sheetRef(SHEETS.reliefs, 4, relTotalRow)));
   const basis = ind.add("Rate basis (Act bands or Flat)", inputText(personClass?.rateBasis === "FLAT" ? "Flat" : "Act bands"));
   const flat = ind.add("Flat rate % (used when the basis is Flat)", inputRate(personClass?.flatRatePct ?? 0));
   ind.add("Taxpayer class", personClass ? personClass.label : "No class matches: the rules can't be published");
@@ -184,10 +184,10 @@ export function buildRuleWorkbook(db: Db, rules: TaxRuleSet, focus: WorkbookFocu
   corp.add(...note("An approved incentive rate replaces the class rate for its effective period. Leave the incentive blank to use the class rate."));
   corp.gap();
   corp.add("Organization", DEMO.company);
-  const revenue = corp.add("Revenue (Nu)", input(DEMO.revenue));
-  const otherInc = corp.add("Other income (Nu)", input(DEMO.otherCompanyIncome));
-  const expenses = corp.add("Expenses claimed (Nu)", input(DEMO.expenses));
-  const addBack = corp.add("Adjustments added back (Nu)", input(DEMO.addBack));
+  const revenue = corp.add("Revenue (US$)", input(DEMO.revenue));
+  const otherInc = corp.add("Other income (US$)", input(DEMO.otherCompanyIncome));
+  const expenses = corp.add("Expenses claimed (US$)", input(DEMO.expenses));
+  const addBack = corp.add("Adjustments added back (US$)", input(DEMO.addBack));
   corp.gap();
   const profit = corp.add("Accounting profit", f(`${ref(1, revenue)}+${ref(1, otherInc)}-${ref(1, expenses)}`));
   const corpCharge = corp.add({ v: "Chargeable income", style: "header" }, f(`MAX(0,${ref(1, profit)}+${ref(1, addBack)})`, "total"));
@@ -199,9 +199,9 @@ export function buildRuleWorkbook(db: Db, rules: TaxRuleSet, focus: WorkbookFocu
   // ---------- Currencies ----------
   const cur = new SheetBuilder(SHEETS.currency, [22, 16, 16, 24]);
   cur.add(...title("Exchange rates"));
-  cur.add(...note(`Ngultrum (${db.config.reportingCurrency}) per unit of each currency, latest rate on file. Change a rate to see the converted pay change.`));
+  cur.add(...note(`US dollars (${db.config.reportingCurrency}) per unit of each currency, latest rate on file. Change a rate to see the converted pay change.`));
   cur.gap();
-  cur.add(...header("Currency", "Nu per unit", "Effective from", "Source"));
+  cur.add(...header("Currency", "US$ per unit", "Effective from", "Source"));
   const latest = db.config.currencies
     .filter((c) => c.enabled && c.code !== db.config.reportingCurrency)
     .map((c) => ({ code: c.code, rate: db.config.exchangeRates.filter((r) => r.currency === c.code).sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate))[0] }))
@@ -213,13 +213,13 @@ export function buildRuleWorkbook(db: Db, rules: TaxRuleSet, focus: WorkbookFocu
   cur.add(...header("Demo foreign pay", ""));
   const amt = cur.add("Monthly pay in its currency", input(DEMO.foreignPay));
   const code = cur.add("Currency (a code from the table)", inputText(DEMO.foreignCurrency));
-  cur.add({ v: "Monthly pay in Nu", style: "header" }, f(`${ref(1, amt)}*IFERROR(VLOOKUP(${ref(1, code)},${ref(0, curFirst, true)}:${ref(1, curLast, true)},2,0),0)`, "total"));
+  cur.add({ v: "Monthly pay in US$", style: "header" }, f(`${ref(1, amt)}*IFERROR(VLOOKUP(${ref(1, code)},${ref(0, curFirst, true)}:${ref(1, curLast, true)},2,0),0)`, "total"));
 
   // ---------- Read me ----------
   const readMe = new SheetBuilder(SHEETS.readMe, [110]);
   readMe.add(...title("GMCA rule impact workbook"));
   readMe.add(`Rules for financial year ${year}, version ${rules.version}${opts.draft ? " with unpublished changes from the portal" : ""}.`);
-  readMe.add(`Generated ${new Date().toISOString().slice(0, 10)} from the GMCA Income Tax portal.`);
+  readMe.add(`Generated ${new Date().toISOString().slice(0, 10)} from the GMCA Tax System.`);
   readMe.gap();
   readMe.add(...header("How to use it"));
   readMe.add("Yellow cells are inputs: the demo taxpayer's figures and the rules themselves (bands, rates, relief limits, exchange rates).");
@@ -234,7 +234,7 @@ export function buildRuleWorkbook(db: Db, rules: TaxRuleSet, focus: WorkbookFocu
   readMe.add(`${SHEETS.corporate}: the demo company's chargeable income, class rate and approved incentive.`);
   readMe.add(`${SHEETS.currency}: exchange rates and a converted foreign salary.`);
   readMe.gap();
-  readMe.add(...note("With the published rules and the default inputs, the demo taxpayer has Nu 60,000 to pay (Karma Dorji's 2026 return in the portal) and the demo company Nu 5,000,000 (Gelephu Green Energy's 2025 return)."));
+  readMe.add(...note("With the published rules and the default inputs, the demo taxpayer has $600 to pay (Karma Dorji's 2026 return in the portal) and the demo company $50,000 (Gelephu Green Energy's 2025 return)."));
 
   const sheets = [readMe, ind, tds, rel, cls, corp, cur].map((s) => s.sheet());
   const active = sheets.findIndex((s) => s.name === FOCUS_SHEET[focus]);

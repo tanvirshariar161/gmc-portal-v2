@@ -1,5 +1,5 @@
 /**
- * Amounts are integers in the currency's minor unit (chhertum for BTN, cents for USD). Never floats.
+ * Amounts are integers in the currency's minor unit (cents for USD, chhertum for BTN). Never floats.
  * Rounding (half-up to the minor unit) is a demo assumption pending GMCA confirmation.
  */
 export type Minor = number;
@@ -58,7 +58,7 @@ export function formatAmount(minor: Minor, code: string): string {
   return minor < 0 ? `−${text}` : text;
 }
 
-let reportingCode = "BTN";
+let reportingCode = "USD";
 /** The shell sets this from configuration so <Money> needs no prop drilling. */
 export function setReportingCurrency(code: string) {
   reportingCode = code;
@@ -67,7 +67,7 @@ export function formatMoney(minor: Minor, code = reportingCode): string {
   return formatAmount(minor, code);
 }
 
-/** Human rate: "1 USD = 100 BTN", or for currencies worth less than the reporting one "1 BTN = 33.3333 XYZ". */
+/** Human rate: "1 EUR = 1.2 USD", or for currencies worth less than the reporting one "1 USD = 100 BTN". */
 export function formatRate(rate: number, currency: string, reporting: string): string {
   if (rate >= 0.1) return `1 ${currency} = ${Number(rate.toFixed(6))} ${reporting}`;
   return `1 ${reporting} = ${Number((1 / rate).toFixed(4))} ${currency}`;

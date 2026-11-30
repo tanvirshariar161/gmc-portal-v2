@@ -15,6 +15,7 @@ import { cn } from "../../lib/utils";
 import { ruleSetForYear } from "../../services/calc";
 import { DataTable } from "../../shared/gmc/Table";
 import { openRequestsFor, ownerOf, paymentsFor } from "../shared/queries";
+import { GmcaUpdates } from "../shared/GmcaUpdates";
 import { Forbidden } from "../shared/TaxpayerShared";
 import { AssessmentBadge, CalcBreakdown, ConversionView, DocLink, KeyValue, MetricStrip, PageHeader, PaymentBadge, Section, SubmissionBadge, userName } from "../shared/ui";
 
@@ -55,12 +56,7 @@ export function IndividualOverview() {
     <>
       <PageHeader title={`Hello, ${taxpayer.fullName.split(" ")[0]}`} lead={`${taxpayer.tin} · ${taxpayer.category === "CITIZEN" ? "Bhutanese citizen" : `Foreign national (${taxpayer.nationality})`}`} />
 
-      {requests.map((r) => (
-        <Alert key={r.id} tone="action" title="GMCA needs more information" action={<Button size="sm" onClick={() => navigate(`/requests/${r.id}`)}>Respond</Button>}>
-          {r.message.slice(0, 140)}
-          {r.message.length > 140 ? "…" : ""} Respond by <strong>{formatDate(r.dueDate)}</strong>.
-        </Alert>
-      ))}
+      <GmcaUpdates owner={owner} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <ActionCard

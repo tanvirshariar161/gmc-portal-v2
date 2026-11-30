@@ -5,7 +5,9 @@ import { AdminOverview, AssignmentsPage, AuditPage, ClassificationPage, Currency
 import { LoginPage, NotFound, RegisterChooser, RegisterCitizen, RegisterCompany, RegisterForeign } from "../features/auth/AuthPages";
 import { CorporateListPage, CorporateReturnPage, CorporateWizardEntry, EmployerHistory } from "../features/employer/CorporatePages";
 import { CompanyProfile, DeclarationPage, EmployeeEditor, EmployeesPage, EmployerOverview, PayrollPage } from "../features/employer/EmployerPages";
-import { CasePage, GmcaDocumentsPage, GmcaOverview, GmcaPaymentsPage, LiabilityDetail, OfficerTaxpayerDetail, QueuePage, ReportsPage, TaxpayersPage } from "../features/gmca/GmcaPages";
+import { CasePage } from "../features/gmca/CasePage";
+import { GmcaDocumentsPage, GmcaPaymentsPage, LiabilityDetail, OfficerTaxpayerDetail, ReportsPage, TaxpayersPage } from "../features/gmca/GmcaPages";
+import { FollowUpsPage, MyWorkPage, OfficerMessagesPage, OfficerReturnsPage } from "../features/gmca/OfficerPages";
 import { IncomePage, IndividualHistory, IndividualOverview, ProfilePage, ReturnDetail, ReturnsPage } from "../features/individual/IndividualPages";
 import { ReturnWizardEntry } from "../features/individual/ReturnWizard";
 import { BankPage, DocumentViewer, DocumentsPage, MessagesPage, PayPage, PaymentsPage, ReceiptPage, RequestPage } from "../features/shared/TaxpayerShared";
@@ -53,11 +55,12 @@ const ROUTES: Route[] = [
   { path: "/documents/:id", roles: ALL, render: (p) => <DocumentViewer key={p.id} id={p.id!} /> },
 
   // GMCA tax officer
-  { path: "/gmca", roles: ["ASSESSOR"], render: () => <GmcaOverview /> },
-  { path: "/gmca/queue", roles: ["ASSESSOR"], render: (_p, q) => <QueuePage key={q.get("tab") ?? ""} query={q} /> },
+  { path: "/gmca", roles: ["ASSESSOR"], render: () => <MyWorkPage /> },
+  { path: "/gmca/queue", roles: ["ASSESSOR"], render: (_p, q) => <OfficerReturnsPage key={q.toString()} query={q} /> },
   { path: "/gmca/returns/individual", roles: ["ASSESSOR"], render: () => <Redirect to="/gmca/queue?tab=individual" /> },
   { path: "/gmca/returns/corporate", roles: ["ASSESSOR"], render: () => <Redirect to="/gmca/queue?tab=corporate" /> },
-  { path: "/gmca/requests", roles: ["ASSESSOR"], render: () => <Redirect to="/gmca/queue?tab=requests" /> },
+  { path: "/gmca/requests", roles: ["ASSESSOR"], render: () => <FollowUpsPage /> },
+  { path: "/gmca/messages", roles: ["ASSESSOR"], render: (_p, q) => <OfficerMessagesPage query={q} /> },
   { path: "/gmca/cases/:id", roles: ["ASSESSOR"], render: (p) => <CasePage key={p.id} id={p.id!} /> },
   { path: "/gmca/taxpayers", roles: ["ASSESSOR"], render: () => <TaxpayersPage /> },
   { path: "/gmca/taxpayers/:kind/:id", roles: ["ASSESSOR"], render: (p) => <OfficerTaxpayerDetail key={p.id} kind={p.kind!} id={p.id!} /> },

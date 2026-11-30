@@ -7,7 +7,7 @@ import { ServiceError } from "../../domain/store";
 import type { User } from "../../domain/types";
 import { formatDate } from "../../lib/format";
 import { cn } from "../../lib/utils";
-import type { ImmigrationRecord, LookupResult, NdiRecord, RegistryRecord } from "../../services/integrations";
+import { sampleDateOfBirth, type ImmigrationRecord, type LookupResult, type NdiRecord, type RegistryRecord } from "../../services/integrations";
 import { checkRepresentative, lookupCitizen, lookupCompany, lookupForeign, registerCitizen, registerCompany, registerForeign } from "../../services/registration";
 import { Button } from "../../shared/gmc/Button";
 import { Alert, Eyebrow, IconTile } from "../../shared/gmc/Layout";
@@ -32,7 +32,7 @@ function PublicFrame({ children, wide }: { children: ReactNode; wide?: boolean }
       <main id="main" className={cn("page flex-1 pb-20 pt-10", wide ? "" : "max-w-3xl")}>
         {children}
       </main>
-      <footer className="border-t border-line py-8 text-center text-sm text-muted">Gelephu Mindfulness City Authority · Income Tax</footer>
+      <footer className="border-t border-line py-8 text-center text-sm text-muted">Gelephu Mindfulness City Authority · GMCA Tax System</footer>
     </div>
   );
 }
@@ -65,7 +65,7 @@ export function LoginPage() {
 function SignInIntro({ onDark }: { onDark?: boolean }) {
   return (
     <>
-      <Eyebrow tone={onDark ? "onGreen" : "brand"} className={onDark ? "text-[#fffbf2] [&>span]:bg-[#fffbf2]" : undefined}>GMCA Income Tax</Eyebrow>
+      <Eyebrow tone={onDark ? "onGreen" : "brand"} className={onDark ? "text-[#fffbf2] [&>span]:bg-[#fffbf2]" : undefined}>GMCA Tax System</Eyebrow>
       <h1 className={cn("display text-[2.5rem] sm:text-[3.5rem]", onDark && "text-white")}>Your income tax, in one place.</h1>
       <p className={cn("max-w-xl text-[15px] leading-relaxed", onDark ? "text-white/80" : "text-muted")}>
         File your return, see what your employer has reported, pay and get your notices from the Gelephu Mindfulness City Authority. Most of your return is filled in for you.
@@ -243,7 +243,7 @@ function NdiApproval({ pending, onCancel, onRetry }: { pending: NdiPending; onCa
             {phase === "APPROVED" ? <CheckCircle2 aria-hidden="true" className="absolute size-16 text-ok-fg" /> : null}
           </div>
           <ol className="grid gap-3 text-sm text-fg-2">
-            {["Open the Bhutan NDI app on your phone.", "Tap Scan and point the camera at this code.", "Check the request is from GMCA Income Tax, then tap Approve."].map((t, i) => (
+            {["Open the Bhutan NDI app on your phone.", "Tap Scan and point the camera at this code.", "Check the request is from GMCA Tax System, then tap Approve."].map((t, i) => (
               <li key={t} className="flex gap-3">
                 <span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-50 text-xs font-medium text-brand-ink">{i + 1}</span>
                 {t}
@@ -374,7 +374,7 @@ function OtpVerification({ destination, submitLabel, onVerified }: { destination
             <p className="grid gap-1">
               <span className="text-xs uppercase tracking-[0.08em] text-muted">Simulated SMS · GMCA</span>
               <span>
-                <span className="num font-medium">{challenge.code}</span> is your GMCA Income Tax verification code. It expires in 5 minutes. Don't share it.{" "}
+                <span className="num font-medium">{challenge.code}</span> is your GMCA Tax System verification code. It expires in 5 minutes. Don't share it.{" "}
                 <button type="button" className="text-brand-ink underline underline-offset-4" onClick={() => { setCode(challenge.code); setError(undefined); }}>
                   Fill in
                 </button>
@@ -534,7 +534,7 @@ export function RegisterCitizen() {
   const runPublic = useRunPublic();
   const { signIn } = useSession();
   const [cid, setCid] = useState("");
-  // Demo: the sample record's date of birth is filled in (see the sample hint below).
+  // Demo: the sample record's date of birth is filled in, and follows any sample Citizenship ID typed.
   const [dob, setDob] = useState("1996-06-18");
   const [mobile, setMobile] = useState("");
   const [result, setResult] = useState<LookupResult<NdiRecord> | null>(null);
@@ -562,7 +562,7 @@ export function RegisterCitizen() {
             }}
           >
             <SimulatedNotice system="NDI" samples={<>Citizenship ID <strong>10000000004</strong>, date of birth <strong>18 June 1996</strong>, mobile <strong>+975 17 110 004</strong>.</>} />
-            <TextField label="Citizenship ID" inputMode="numeric" required value={cid} onChange={(e) => setCid(e.target.value.replace(/\D/g, "").slice(0, 11))} hint="11 digits" />
+            <TextField label="Citizenship ID" inputMode="numeric" required value={cid} onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 11); setCid(v); const sample = sampleDateOfBirth("CID", v); if (sample) setDob(sample); }} hint="11 digits" />
             <TextField label="Date of birth" type="date" required value={dob} onChange={(e) => setDob(e.target.value)} />
             <TextField label="Mobile number registered with NDI" type="tel" autoComplete="tel" required value={mobile} onChange={(e) => setMobile(e.target.value)} hint="We send a one-time code to this number to check it's you." />
             {result ? <LookupFailure result={result} system="NDI" noMatch="These details don't match an NDI record. Check your Citizenship ID, date of birth and the mobile number registered with NDI." /> : null}
@@ -617,7 +617,7 @@ export function RegisterForeign() {
   const { signIn } = useSession();
   const [type, setType] = useState<"WORK_PERMIT" | "PASSPORT">("WORK_PERMIT");
   const [identifier, setIdentifier] = useState("");
-  // Demo: filled in with the sample record's date of birth, and swapped when the ID type changes.
+  // Demo: filled in with the sample record's date of birth, swapped when the ID type changes, and following any sample ID typed.
   const SAMPLE_DOB = { WORK_PERMIT: "1984-12-01", PASSPORT: "1993-03-25" } as const;
   const [dob, setDob] = useState<string>(SAMPLE_DOB.WORK_PERMIT);
   const [mobile, setMobile] = useState("");
@@ -648,7 +648,7 @@ export function RegisterForeign() {
           >
             <SimulatedNotice system="Immigration System" samples={<>work permit <strong>WP-DEMO-2026-0003</strong>, date of birth <strong>1 December 1984</strong>, mobile <strong>+975 77 220 003</strong>.</>} />
             <RadioGroup legend="Identify with" name="idtype" value={type} onChange={(v) => { setType(v); if (dob === SAMPLE_DOB[type]) setDob(SAMPLE_DOB[v]); }} options={[{ value: "WORK_PERMIT", label: "Work permit" }, { value: "PASSPORT", label: "Passport" }]} />
-            <TextField label={type === "WORK_PERMIT" ? "Work permit number" : "Passport number"} required value={identifier} onChange={(e) => setIdentifier(e.target.value.toUpperCase())} />
+            <TextField label={type === "WORK_PERMIT" ? "Work permit number" : "Passport number"} required value={identifier} onChange={(e) => { const v = e.target.value.toUpperCase(); setIdentifier(v); const sample = sampleDateOfBirth(type, v); if (sample) setDob(sample); }} />
             <TextField label="Date of birth" type="date" required value={dob} onChange={(e) => setDob(e.target.value)} />
             <TextField label="Mobile number registered with Immigration" type="tel" autoComplete="tel" required value={mobile} onChange={(e) => setMobile(e.target.value)} hint="We send a one-time code to this number to check it's you." />
             {result ? <LookupFailure result={result} system="Immigration System" noMatch={`These details don't match an Immigration System record. Check your ${idLabel}, date of birth and the mobile number registered with Immigration.`} /> : null}

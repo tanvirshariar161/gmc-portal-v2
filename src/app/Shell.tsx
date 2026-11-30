@@ -1,6 +1,8 @@
 import {
   BarChart3,
   Bell,
+  BellRing,
+  MessagesSquare,
   BookUser,
   Building2,
   ClipboardList,
@@ -36,9 +38,11 @@ import { formatDateTime } from "../lib/format";
 import { cn } from "../lib/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "../shared/ui/dropdown-menu";
 import { isRead, notificationsFor } from "../features/shared/queries";
+import { conversationsFor, unreadIn } from "../services/chat";
 import { HOME, Link, navigate, useDb, useLocation, useSession } from "./core";
 
-type NavItem = { to: string; label: string; icon: typeof Home; exact?: boolean; also?: string[] };
+/** `badge` names a count shown beside the item: late follow-ups, or unread messages. */
+type NavItem = { to: string; label: string; icon: typeof Home; exact?: boolean; also?: string[]; badge?: "followUps" | "messages" };
 type NavGroup = { label?: string; items: NavItem[] };
 
 const NAV: Record<Role, NavGroup[]> = {
@@ -74,11 +78,18 @@ const NAV: Record<Role, NavGroup[]> = {
   ASSESSOR: [
     {
       items: [
-        { to: "/gmca", label: "Overview", icon: Home, exact: true },
-        { to: "/gmca/queue", label: "Assessment of returns", icon: ClipboardList, also: ["/gmca/cases"] },
+        { to: "/gmca", label: "Home", icon: Home, exact: true },
+        { to: "/gmca/queue", label: "Returns", icon: ClipboardList, also: ["/gmca/cases"] },
+        { to: "/gmca/requests", label: "Follow-ups", icon: BellRing, badge: "followUps" },
+        { to: "/gmca/messages", label: "Messages", icon: MessagesSquare, badge: "messages" }
+      ]
+    },
+    {
+      label: "Records",
+      items: [
         { to: "/gmca/taxpayers", label: "Taxpayers & companies", icon: BookUser },
         { to: "/gmca/payments", label: "Payments & liabilities", icon: Coins },
-        { to: "/gmca/documents", label: "Documents & correspondence", icon: FileStack },
+        { to: "/gmca/documents", label: "Documents & letters", icon: FileStack },
         { to: "/gmca/reports", label: "Reports", icon: BarChart3 }
       ]
     }
@@ -143,15 +154,26 @@ export function Logo({ dark }: { dark: boolean }) {
     <span className="flex items-center gap-3">
       <img src={dark ? "/logo1.svg" : "/gmc-logo-black.svg"} alt="" className="h-12 w-auto sm:h-14" />
       <span className="border-l border-line pl-3 text-[12px] font-medium uppercase leading-tight tracking-[0.12em] text-muted">
-        Income
+        GMCA
         <br />
-        Tax
+        Tax System
       </span>
     </span>
   );
 }
 
+function useBadges(): Record<NonNullable<NavItem["badge"]>, number> {
+  const db = useDb();
+  const { actor } = useSession();
+  if (!actor || actor.role !== "ASSESSOR") return { followUps: 0, messages: 0 };
+  const t = new Date().toISOString().slice(0, 10);
+  const followUps = db.infoRequests.filter((r) => (r.status === "RESPONDED" || (r.status === "OPEN" && r.dueDate < t)) && db.assessments.find((a) => a.id === r.assessmentId)?.assignedTo === actor.id).length;
+  const messages = conversationsFor(db, actor).filter((c) => unreadIn(c, actor.id) > 0).length;
+  return { followUps, messages };
+}
+
 function SideNav({ role, path }: { role: Role; path: string }) {
+  const badges = useBadges();
   return (
     <nav aria-label="Main" className="grid gap-6">
       {NAV[role].map((g, gi) => (
@@ -168,7 +190,13 @@ function SideNav({ role, path }: { role: Role; path: string }) {
                     className={cn("flex items-center gap-3 border px-3 py-2 text-[14.5px] transition-colors", active ? "border-brand-200 bg-brand-50 font-medium text-brand-ink" : "border-transparent text-fg-2 hover:bg-sunk hover:text-fg")}
                   >
                     <item.icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
-                    {item.label}
+                    <span className="flex-1">{item.label}</span>
+                    {item.badge && badges[item.badge] ? (
+                      <span className="grid min-w-5 place-items-center rounded-full bg-primary px-1.5 text-[11px] font-medium text-white">
+                        {badges[item.badge]}
+                        <span className="sr-only">{item.badge === "messages" ? " unread" : " need attention"}</span>
+                      </span>
+                    ) : null}
                   </Link>
                 </li>
               );
@@ -309,7 +337,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
-      <footer className="border-t border-line py-8 text-center text-sm text-muted">Gelephu Mindfulness City Authority · Income Tax</footer>
+      <footer className="border-t border-line py-8 text-center text-sm text-muted">Gelephu Mindfulness City Authority · GMCA Tax System</footer>
     </div>
   );
 }

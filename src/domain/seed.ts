@@ -4,7 +4,11 @@ import { withClock } from "../services/clock";
 import { uploadDocument } from "../services/documents";
 import { ensureDraftReturn, payAndSubmit, saveDraft, submitReturn } from "../services/individual";
 import { ensureCorporateDraft, ensureDeclaration, saveCorporateDraft, saveDeclarationLines, submitDeclaration, submitCorporate } from "../services/employer";
-import { addAdjustment, assignToMe, completeAssessment, recordVerification, requestInformation, respondToRequest, startReview, addNote } from "../services/assessment";
+import { addAdjustment, addNote, assignToMe, completeAssessment, finishChecking, recordCheck, requestInformation, respondToRequest, startReview } from "../services/assessment";
+import { caseDocuments, checklistFor } from "../services/checklist";
+import { setDocumentReview } from "../services/documents";
+import { addPersonalNote, addTask, setTaskDone } from "../services/officerWork";
+import { sendMessage, startConversation } from "../services/chat";
 import { initiatePayment, settlePayment } from "../services/payments";
 import { toMinor } from "../lib/money";
 import { setOrganizationOfficer } from "../services/assignments";
@@ -94,28 +98,30 @@ const DEMO_RULES = (id: string, version: string, year: number): TaxRuleSet => ({
   effectiveFromYear: year,
   status: "ACTIVE",
   individualBands: [
-    { fromMinor: 0, toMinor: k(1_000_000), ratePct: 0 },
-    { fromMinor: k(1_000_000), toMinor: k(3_000_000), ratePct: 5 },
-    { fromMinor: k(3_000_000), toMinor: k(6_000_000), ratePct: 7 },
-    { fromMinor: k(6_000_000), toMinor: k(10_000_000), ratePct: 9 },
-    { fromMinor: k(10_000_000), toMinor: k(20_000_000), ratePct: 11 },
-    { fromMinor: k(20_000_000), toMinor: k(50_000_000), ratePct: 13 },
-    { fromMinor: k(50_000_000), toMinor: null, ratePct: 15 }
+    // GMC Income Tax Act 2025 bands, in US dollars (s.62A: tax computations are denominated in US dollars).
+    { fromMinor: 0, toMinor: k(10_000), ratePct: 0 },
+    { fromMinor: k(10_000), toMinor: k(30_000), ratePct: 5 },
+    { fromMinor: k(30_000), toMinor: k(60_000), ratePct: 7 },
+    { fromMinor: k(60_000), toMinor: k(100_000), ratePct: 9 },
+    { fromMinor: k(100_000), toMinor: k(200_000), ratePct: 11 },
+    { fromMinor: k(200_000), toMinor: k(500_000), ratePct: 13 },
+    { fromMinor: k(500_000), toMinor: null, ratePct: 15 }
   ],
   tdsMethod: "BRACKET_WHOLE_AMOUNT",
   tdsBands: [
-    { fromMinor: 0, toMinor: k(100_000), ratePct: 0 },
-    { fromMinor: k(100_000), toMinor: k(300_000), ratePct: 2 },
-    { fromMinor: k(300_000), toMinor: k(2_500_000), ratePct: 5 },
-    { fromMinor: k(2_500_000), toMinor: null, ratePct: 10 }
+    // GMCA TDS note brackets in US dollars a month.
+    { fromMinor: 0, toMinor: k(1_000), ratePct: 0 },
+    { fromMinor: k(1_000), toMinor: k(3_000), ratePct: 2 },
+    { fromMinor: k(3_000), toMinor: k(25_000), ratePct: 5 },
+    { fromMinor: k(25_000), toMinor: null, ratePct: 10 }
   ],
   healthRatePct: 1,
   healthAppliesTo: "ALL",
   reliefs: [
-    { key: "SPOUSE", label: "Spouse relief", description: "For a taxpayer supporting a spouse.", capMinor: k(200_000), evidenceExamples: ["Marriage certificate"], enabled: true },
-    { key: "DISABILITY", label: "Disability relief", description: "For a taxpayer or dependant with a certified disability.", capMinor: k(300_000), evidenceExamples: ["Disability certificate from a recognised medical board"], enabled: true },
-    { key: "CHILD_EDUCATION", label: "Child education relief", description: "School fees for dependent children.", capMinor: k(150_000), evidenceExamples: ["School fee receipts", "Birth certificate"], enabled: true },
-    { key: "LIFE_INSURANCE", label: "Life insurance premium", description: "Premiums on a life policy for the taxpayer.", capMinor: k(100_000), evidenceExamples: ["Premium statement from the insurer"], enabled: true }
+    { key: "SPOUSE", label: "Spouse relief", description: "For a taxpayer supporting a spouse.", capMinor: k(2_000), evidenceExamples: ["Marriage certificate"], enabled: true },
+    { key: "DISABILITY", label: "Disability relief", description: "For a taxpayer or dependant with a certified disability.", capMinor: k(3_000), evidenceExamples: ["Disability certificate from a recognised medical board"], enabled: true },
+    { key: "CHILD_EDUCATION", label: "Child education relief", description: "School fees for dependent children.", capMinor: k(1_500), evidenceExamples: ["School fee receipts", "Birth certificate"], enabled: true },
+    { key: "LIFE_INSURANCE", label: "Life insurance premium", description: "Premiums on a life policy for the taxpayer.", capMinor: k(1_000), evidenceExamples: ["Premium statement from the insurer"], enabled: true }
   ],
   taxpayerClasses: DEMO_CLASSES,
   taxItems: DEMO_ITEMS,
@@ -140,7 +146,9 @@ function base(): Db {
     { id: "usr-tashi", name: "Tashi Namgay", email: "tashi.namgay@demo.gmca.test", role: "INDIVIDUAL", status: "ACTIVE", taxpayerId: "tp-tashi", createdAt: SEED_AT },
     { id: "usr-lucas", name: "Lucas Tan", email: "lucas.tan@demo.gmca.test", role: "INDIVIDUAL", status: "ACTIVE", taxpayerId: "tp-lucas", createdAt: SEED_AT },
     { id: "usr-maya", name: "Maya Fischer", email: "maya@mvh.demo.test", role: "EMPLOYER", status: "ACTIVE", companyId: "co-mvh", title: "General Manager", createdAt: SEED_AT },
-    { id: "usr-kinley", name: "Kinley Wangmo", email: "kinley.wangmo@gmca.demo.test", role: "ASSESSOR", status: "ACTIVE", title: "Senior Tax Officer", createdAt: SEED_AT }
+    { id: "usr-kinley", name: "Kinley Wangmo", email: "kinley.wangmo@gmca.demo.test", role: "ASSESSOR", status: "ACTIVE", title: "Senior Tax Officer", createdAt: SEED_AT },
+    { id: "usr-kezang", name: "Kezang Choden", email: "kezang.choden@demo.gmca.test", role: "INDIVIDUAL", status: "ACTIVE", taxpayerId: "tp-kezang", createdAt: SEED_AT },
+    { id: "usr-chimi", name: "Chimi Dema", email: "chimi.dema@demo.gmca.test", role: "INDIVIDUAL", status: "ACTIVE", taxpayerId: "tp-chimi", createdAt: SEED_AT }
   ];
 
   // Phone numbers match the mobiles registered with NDI and the Immigration System (services/integrations).
@@ -150,6 +158,8 @@ function base(): Db {
     tp({ id: "tp-anika", phone: "+975 77 220 001", tin: "TIN-000102", category: "FOREIGN", identifierType: "WORK_PERMIT", identifierValue: "WP-DEMO-2026-0001", fullName: "Anika Rao", dateOfBirth: "1987-02-14", nationality: "Indian", email: "anika.rao@demo.gmca.test", residencyStatus: "NOT_DETERMINED", verification: verified("IMMIGRATION", "IMM-SIM-SEED01"), employmentSummary: { employer: "Gelephu Green Energy Pvt Ltd", position: "Senior Engineer", since: "2025-03-01", permitExpiry: "2028-03-31" } }),
     tp({ id: "tp-sonam", phone: "+975 17 110 002", tin: "TIN-000103", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000002", fullName: "Sonam Choden", dateOfBirth: "1992-09-03", nationality: "Bhutanese", email: "sonam.choden@demo.gmca.test", residencyStatus: "NOT_DETERMINED", verification: verified("NDI", "NDI-SIM-SEED02") }),
     tp({ id: "tp-tashi", phone: "+975 17 110 005", tin: "TIN-000104", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000005", fullName: "Tashi Namgay", dateOfBirth: "1990-11-30", nationality: "Bhutanese", email: "tashi.namgay@demo.gmca.test", residencyStatus: "NOT_DETERMINED", verification: verified("NDI", "NDI-SIM-SEED03") }),
+    tp({ id: "tp-kezang", phone: "+975 17 110 009", tin: "TIN-000107", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000009", fullName: "Kezang Choden", dateOfBirth: "1994-08-15", nationality: "Bhutanese", email: "kezang.choden@demo.gmca.test", residencyStatus: "NOT_DETERMINED", verification: verified("NDI", "NDI-SIM-SEED05") }),
+    tp({ id: "tp-chimi", phone: "+975 17 110 008", tin: "TIN-000106", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000008", fullName: "Chimi Dema", dateOfBirth: "1986-05-21", nationality: "Bhutanese", email: "chimi.dema@demo.gmca.test", residencyStatus: "NOT_DETERMINED", verification: verified("NDI", "NDI-SIM-SEED04") }),
     tp({ id: "tp-lucas", phone: "+975 77 220 002", tin: "TIN-000105", category: "FOREIGN", identifierType: "WORK_PERMIT", identifierValue: "WP-DEMO-2026-0002", fullName: "Lucas Tan", dateOfBirth: "1991-07-08", nationality: "Singaporean", email: "lucas.tan@demo.gmca.test", residencyStatus: "NON_RESIDENT", verification: verified("IMMIGRATION", "IMM-SIM-SEED02"), employmentSummary: { employer: "Gelephu Green Energy Pvt Ltd", position: "Finance Manager", since: "2025-09-15", permitExpiry: "2027-12-31" } })
   ];
 
@@ -167,16 +177,16 @@ function base(): Db {
     emp({ id: "emp-pema", companyId: "co-gge", fullName: "Pema Wangchuk", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000003", position: "Director", startDate: "2025-02-10", status: "ACTIVE", defaultCurrency: "USD" }),
     emp({ id: "emp-karma", companyId: "co-gge", fullName: "Karma Dorji", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000001", taxpayerId: "tp-karma", position: "Site Operations Lead", startDate: "2025-03-01", status: "ACTIVE", defaultCurrency: "USD" }),
     emp({ id: "emp-anika", companyId: "co-gge", fullName: "Anika Rao", category: "FOREIGN", identifierType: "WORK_PERMIT", identifierValue: "WP-DEMO-2026-0001", taxpayerId: "tp-anika", position: "Senior Engineer", startDate: "2025-03-01", status: "ACTIVE", defaultCurrency: "INR" }),
-    emp({ id: "emp-sonam", companyId: "co-gge", fullName: "Sonam Choden", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000002", taxpayerId: "tp-sonam", position: "HR Officer", startDate: "2025-03-01", status: "ACTIVE", defaultCurrency: "BTN" }),
+    emp({ id: "emp-sonam", companyId: "co-gge", fullName: "Sonam Choden", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000002", taxpayerId: "tp-sonam", position: "HR Officer", startDate: "2025-03-01", status: "ACTIVE", defaultCurrency: "USD" }),
     emp({ id: "emp-lucas", companyId: "co-gge", fullName: "Lucas Tan", category: "FOREIGN", identifierType: "WORK_PERMIT", identifierValue: "WP-DEMO-2026-0002", taxpayerId: "tp-lucas", position: "Finance Manager", startDate: "2025-09-15", status: "ACTIVE", defaultCurrency: "SGD" }),
-    emp({ id: "emp-jigme", companyId: "co-gge", fullName: "Jigme Tenzin", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000006", position: "Electrician", startDate: "2025-05-01", endDate: "2026-06-30", status: "LEFT", defaultCurrency: "BTN", verified: false }),
-    emp({ id: "emp-yeshi", companyId: "co-gge", fullName: "Yeshi Lhamo", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000007", position: "Procurement Assistant", startDate: "2026-02-01", status: "ON_LEAVE", defaultCurrency: "BTN", verified: false }),
+    emp({ id: "emp-jigme", companyId: "co-gge", fullName: "Jigme Tenzin", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000006", position: "Electrician", startDate: "2025-05-01", endDate: "2026-06-30", status: "LEFT", defaultCurrency: "USD", verified: false }),
+    emp({ id: "emp-yeshi", companyId: "co-gge", fullName: "Yeshi Lhamo", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000007", position: "Procurement Assistant", startDate: "2026-02-01", status: "ON_LEAVE", defaultCurrency: "USD", verified: false }),
     emp({ id: "emp-maya", companyId: "co-mvh", fullName: "Maya Fischer", category: "FOREIGN", identifierType: "WORK_PERMIT", identifierValue: "WP-DEMO-2026-0003", position: "General Manager", startDate: "2026-01-10", status: "ACTIVE", defaultCurrency: "EUR" }),
     emp({ id: "emp-niran", companyId: "co-mvh", fullName: "Niran Chaiyaporn", category: "FOREIGN", identifierType: "PASSPORT", identifierValue: "DEMO-TH-5521", position: "Chef de Cuisine", startDate: "2026-02-01", status: "ACTIVE", defaultCurrency: "THB" })
   ];
 
   return {
-    schemaVersion: 14,
+    schemaVersion: 15,
     seededAt: new Date().toISOString(),
     counters: {},
     users,
@@ -192,6 +202,9 @@ function base(): Db {
     assessments: [],
     officerAssignments: [],
     infoRequests: [],
+    officerTasks: [],
+    officerNotes: [],
+    conversations: [],
     liabilities: [],
     payments: [],
     documents: [],
@@ -200,11 +213,11 @@ function base(): Db {
     integrationEvents: [],
     ruleSets: [DEMO_RULES("rules-2025", "FY2025.1", 2025), DEMO_RULES("rules-2026", "FY2026.1", 2026)],
     config: {
-      reportingCurrency: "BTN",
+      reportingCurrency: "USD",
       conversionDateRule: "PERIOD_END",
       currencies: [
-        { code: "BTN", name: "Bhutanese ngultrum", enabled: true },
         { code: "USD", name: "US dollar", enabled: true },
+        { code: "BTN", name: "Bhutanese ngultrum", enabled: true },
         { code: "INR", name: "Indian rupee", enabled: true },
         { code: "SGD", name: "Singapore dollar", enabled: true },
         { code: "THB", name: "Thai baht", enabled: true },
@@ -213,10 +226,10 @@ function base(): Db {
         { code: "AUD", name: "Australian dollar", enabled: false }
       ],
       exchangeRates: [
-        // Round rates in Nu per unit so every conversion is easy to follow: US$1 = Nu 100, ₹1 = Nu 1, S$1 = Nu 75, ฿1 = Nu 3, €1 = Nu 120.
+        // Round rates in US dollars per unit so every conversion is easy to follow: Nu 100 = $1, ₹100 = $1, S$1 = $0.75, ฿100 = $3, €1 = $1.20.
         // GMCA's TDS note uses US$1 = Nu 96.35; administrators can add that rate under Currencies.
-        ...[["USD", 100], ["INR", 1], ["SGD", 75], ["THB", 3], ["EUR", 120]].map(([c, r], i) => ({ id: `fx-25-${i}`, currency: c as string, rate: r as number, effectiveDate: "2025-01-01", source: "Illustrative rate", isDemo: true })),
-        ...[["USD", 100], ["INR", 1], ["SGD", 75], ["THB", 3], ["EUR", 120], ["AUD", 60]].map(([c, r], i) => ({ id: `fx-26-${i}`, currency: c as string, rate: r as number, effectiveDate: "2026-01-01", source: "Illustrative rate", isDemo: true }))
+        ...[["BTN", 0.01], ["INR", 0.01], ["SGD", 0.75], ["THB", 0.03], ["EUR", 1.2]].map(([c, r], i) => ({ id: `fx-25-${i}`, currency: c as string, rate: r as number, effectiveDate: "2025-01-01", source: "Illustrative rate", isDemo: true })),
+        ...[["BTN", 0.01], ["INR", 0.01], ["SGD", 0.75], ["THB", 0.03], ["EUR", 1.2], ["AUD", 0.6]].map(([c, r], i) => ({ id: `fx-26-${i}`, currency: c as string, rate: r as number, effectiveDate: "2026-01-01", source: "Illustrative rate", isDemo: true }))
       ],
       informationRequestDays: 14,
       currentFilingYear: 2026,
@@ -234,15 +247,15 @@ const actorOf = (d: Db, id: string): Actor => {
 };
 
 const PAY: Record<string, [number, string]> = {
-  // Round amounts that convert to round ngultrum at the rates above, chosen so TDS, health contribution,
-  // net pay and every monthly total come out round too (5% TDS band; 1% health).
+  // Round amounts that convert to round US dollars at the rates above, chosen so TDS, health contribution,
+  // net pay and every monthly total come out round too (mostly the 5% TDS band; 1% health).
   "emp-pema": [20_000, "USD"],
   "emp-karma": [5_000, "USD"],
   "emp-anika": [1_000_000, "INR"],
-  "emp-sonam": [500_000, "BTN"],
+  "emp-sonam": [5_000, "USD"],
   "emp-lucas": [40_000, "SGD"],
-  "emp-jigme": [50_000, "BTN"],
-  "emp-yeshi": [1_000_000, "BTN"],
+  "emp-jigme": [500, "USD"],
+  "emp-yeshi": [10_000, "USD"],
   "emp-maya": [5_000, "EUR"],
   "emp-niran": [100_000, "THB"]
 };
@@ -315,18 +328,32 @@ function fileIndividual(d: Db, userId: string, year: number, at: string, sources
   });
 }
 
-function assess(d: Db, assessorId: string, assessmentId: string, steps: { at: string; to: "ASSIGNED" | "UNDER_REVIEW" | "INFO" | "COMPLETED"; summary?: string; adjustment?: [string, number, string]; info?: [string, string[]] }[]) {
+type AssessStep =
+  | { at: string; to: "ASSIGNED" | "UNDER_REVIEW" }
+  | { at: string; to: "ISSUE"; check: string; note: string }
+  | { at: string; to: "INFO"; info: [string, string[]]; due?: string; check?: string }
+  | { at: string; to: "CHECKED" }
+  | { at: string; to: "COMPLETED"; summary?: string; adjustment?: ["INCOME" | "CREDIT", string, number, string] };
+
+/** Runs a case through the real assessment services: pick up, check, ask, assess. */
+function assess(d: Db, assessorId: string, assessmentId: string, steps: AssessStep[]) {
   const actor = actorOf(d, assessorId);
   for (const s of steps) {
     withClock(s.at, () => {
+      const a = d.assessments.find((x) => x.id === assessmentId)!;
       if (s.to === "ASSIGNED") assignToMe(d, actor, assessmentId);
       if (s.to === "UNDER_REVIEW") startReview(d, actor, assessmentId);
-      if (s.to === "INFO") requestInformation(d, actor, assessmentId, s.info![0], s.info![1]);
-      if (s.to === "COMPLETED") {
+      if (s.to === "ISSUE") recordCheck(d, actor, assessmentId, s.check, "ISSUE", s.note);
+      if (s.to === "INFO") requestInformation(d, actor, assessmentId, s.info[0], s.info[1], s.due, s.check);
+      if ((s.to === "CHECKED" || s.to === "COMPLETED") && a.status !== "CHECKED") {
         startReview(d, actor, assessmentId);
-        recordVerification(d, actor, assessmentId, "VERIFIED", "");
-        if (s.adjustment) addAdjustment(d, actor, assessmentId, s.adjustment[0], k(s.adjustment[1]), s.adjustment[2]);
-        completeAssessment(d, actor, assessmentId, s.summary ?? "Return reviewed. Declared income agrees with employer declarations and evidence.");
+        for (const doc of caseDocuments(d, a)) setDocumentReview(d, actor, doc.id, "ACCEPTED");
+        for (const item of checklistFor(d, a)) if (!item.done) recordCheck(d, actor, assessmentId, item.key, "OK", "");
+        finishChecking(d, actor, assessmentId);
+      }
+      if (s.to === "COMPLETED") {
+        if (s.adjustment) addAdjustment(d, actor, assessmentId, s.adjustment[0], s.adjustment[1], k(s.adjustment[2]), s.adjustment[3]);
+        completeAssessment(d, actor, assessmentId, s.adjustment ? "ADJUSTED" : "AS_FILED", s.summary ?? "Return checked. Declared income agrees with the employer's declarations and the evidence, so it is accepted as filed.");
       }
     });
   }
@@ -342,8 +369,8 @@ export function buildSeed(): Db {
   // Karma Dorji · FY2025: submitted, assessed, paid. The historical example with certificates.
   const k25 = fileIndividual(d, "usr-karma", 2025, "2026-03-14T10:12:00.000Z", [
     { category: "BUSINESS", description: "Freelance site surveys", payer: "Various clients", amountMinor: k(16_000), currency: "USD", periodFrom: "2025-01-01", periodTo: "2025-12-31", classification: "TAXABLE" },
-    { category: "RENTAL", description: "Apartment rent, Sarpang", payer: "Tenant", amountMinor: k(600_000), currency: "BTN", periodFrom: "2025-01-01", periodTo: "2025-12-31", classification: "TAXABLE" }
-  ], [{ key: "SPOUSE", amount: 200_000, file: "marriage-certificate.pdf" }]);
+    { category: "RENTAL", description: "Apartment rent, Sarpang", payer: "Tenant", amountMinor: k(6_000), currency: "USD", periodFrom: "2025-01-01", periodTo: "2025-12-31", classification: "TAXABLE" }
+  ], [{ key: "SPOUSE", amount: 2_000, file: "marriage-certificate.pdf" }]);
   assess(d, "usr-ugyen", k25.assessmentId!, [
     { at: "2026-03-20T08:00:00.000Z", to: "ASSIGNED" },
     { at: "2026-04-18T11:00:00.000Z", to: "COMPLETED" }
@@ -355,24 +382,25 @@ export function buildSeed(): Db {
     settlePayment(d, a, p.id, "SUCCESS");
   });
 
-  // Karma Dorji · FY2026: draft in progress (live demo continues from here). Employment alone (Nu 5,000,000,
-  // TDS Nu 250,000) leaves a Nu 10,000 credit; the freelance income brings it to Nu 60,000 to pay, so
+  // Karma Dorji · FY2026: draft in progress (live demo continues from here). Employment alone ($50,000,
+  // TDS $2,500) leaves a $100 credit; the freelance income brings it to $600 to pay, so
   // "Pay my tax" opens DK Bank.
   fileIndividual(d, "usr-karma", 2026, "2026-11-20T15:20:00.000Z", [
     { category: "BUSINESS", description: "Freelance site surveys", payer: "Various clients", amountMinor: k(10_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-10-31", classification: "TAXABLE", statementSource: "UPLOAD" }
   ], [], false);
 
   // Anika Rao (foreign national): happy path. Nothing filed yet; her 2026 return is ready to start with the
-  // employer's declarations filled in (Nu 10,000,000 pay, Nu 500,000 TDS), leaving Nu 170,000 to pay through DK Bank.
+  // employer's declarations filled in ($100,000 pay, $5,000 TDS), leaving $1,700 to pay through DK Bank.
 
   // Sonam Choden · FY2026: responded to a request.
   const s26 = fileIndividual(d, "usr-sonam", 2026, "2026-11-05T08:30:00.000Z", [
-    { category: "DIVIDEND", description: "Dividends from a Thimphu company", payer: "Listed company", amountMinor: k(300_000), currency: "BTN", periodFrom: "2026-01-01", periodTo: "2026-09-30", classification: "TAXABLE" }
-  ], [{ key: "DISABILITY", amount: 300_000, file: "disability-certificate.pdf" }]);
+    { category: "DIVIDEND", description: "Dividends from a Thimphu company", payer: "Listed company", amountMinor: k(3_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-09-30", classification: "TAXABLE" }
+  ], [{ key: "DISABILITY", amount: 3_000, file: "disability-certificate.pdf" }]);
   assess(d, "usr-ugyen", s26.assessmentId!, [
     { at: "2026-11-06T08:00:00.000Z", to: "ASSIGNED" },
     { at: "2026-11-07T08:00:00.000Z", to: "UNDER_REVIEW" },
-    { at: "2026-11-07T09:00:00.000Z", to: "INFO", info: ["The disability certificate has expired. Please upload the current certificate.", ["Current disability certificate"]] }
+    { at: "2026-11-07T08:40:00.000Z", to: "ISSUE", check: "reliefs", note: "The disability certificate uploaded expired on 31 December 2025." },
+    { at: "2026-11-07T09:00:00.000Z", to: "INFO", check: "reliefs", info: ["The disability certificate you uploaded expired on 31 December 2025. Please upload the current certificate so the disability relief can be allowed.", ["Current disability certificate"]] }
   ]);
   withClock("2026-11-18T14:10:00.000Z", () => {
     const actor = actorOf(d, "usr-sonam");
@@ -384,7 +412,35 @@ export function buildSeed(): Db {
   // Tashi Namgay · FY2026: waiting to be assigned.
   fileIndividual(d, "usr-tashi", 2026, "2026-11-18T16:45:00.000Z", [
     { category: "BUSINESS", description: "Software consultancy", payer: "Druk Digital Labs", amountMinor: k(30_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-10-31", classification: "TAXABLE" }
-  ], [{ key: "CHILD_EDUCATION", amount: 100_000, file: "school-fee-receipts.pdf" }]);
+  ], [{ key: "CHILD_EDUCATION", amount: 1_000, file: "school-fee-receipts.pdf" }]);
+
+  // Chimi Dema · FY2026: self-employed, no employer, so no organization officer. Ugyen picked it up and
+  // asked for the missing statements; the answer is overdue, so it shows as a follow-up. Income $41,000
+  // less a $1,000 relief gives $40,000 chargeable and $1,700 tax, paid with the return.
+  const c26 = fileIndividual(d, "usr-chimi", 2026, "2026-11-04T09:15:00.000Z", [
+    { category: "BUSINESS", description: "Handwoven textile exports", payer: "Overseas buyers", amountMinor: k(35_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-10-31", classification: "TAXABLE" },
+    { category: "RENTAL", description: "Shop rent, Gelephu town", payer: "Tenant", amountMinor: k(6_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-10-31", classification: "TAXABLE" }
+  ], [{ key: "LIFE_INSURANCE", amount: 1_000, file: "life-insurance-premium-2026.pdf" }]);
+  assess(d, "usr-ugyen", c26.assessmentId!, [
+    { at: "2026-11-09T08:30:00.000Z", to: "ASSIGNED" },
+    { at: "2026-11-10T08:00:00.000Z", to: "UNDER_REVIEW" },
+    { at: "2026-11-10T08:30:00.000Z", to: "ISSUE", check: "otherIncome", note: "The export income statement covers January to June only; July to October is missing." },
+    { at: "2026-11-10T09:00:00.000Z", to: "INFO", check: "otherIncome", due: "2026-11-24", info: ["The bank statement for your textile export income covers January to June 2026 only. Please upload the statements for July to October 2026.", ["Bank statements, July to October 2026"]] }
+  ]);
+
+  // Kezang Choden · FY2026: checked and ready to assess. $27,000 guiding income and $3,000 rent make $30,000,
+  // so $1,000 tax, paid with the return. Ugyen noted the bank statement shows $5,000 rent for January to
+  // October; assessing the missing $2,000 brings the tax to $1,140, leaving $140 to pay.
+  const z26 = fileIndividual(d, "usr-kezang", 2026, "2026-11-02T10:00:00.000Z", [
+    { category: "BUSINESS", description: "Tour guiding", payer: "Tour operators", amountMinor: k(27_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-10-31", classification: "TAXABLE" },
+    { category: "RENTAL", description: "Flat rent, Gelephu ($500 a month)", payer: "Tenant", amountMinor: k(3_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-10-31", classification: "TAXABLE" }
+  ], []);
+  assess(d, "usr-ugyen", z26.assessmentId!, [
+    { at: "2026-11-03T08:00:00.000Z", to: "ASSIGNED" },
+    { at: "2026-11-03T08:30:00.000Z", to: "UNDER_REVIEW" },
+    { at: "2026-11-12T09:00:00.000Z", to: "ISSUE", check: "otherIncome", note: "The bank statement shows $500 rent every month from January to October ($5,000), but the return declares $3,000. $2,000 is missing." },
+    { at: "2026-11-12T09:30:00.000Z", to: "CHECKED" }
+  ]);
 
   // Lucas Tan · FY2026: non-resident (recorded by GMCA), assigned to another officer.
   const l26 = fileIndividual(d, "usr-lucas", 2026, "2026-11-08T11:00:00.000Z", [], []);
@@ -403,11 +459,11 @@ export function buildSeed(): Db {
     const fa = seededUpload(d, pema, "FIXED_ASSET_REPORT", "gge-fixed-asset-register-2025.pdf", { kind: "CORPORATE_RETURN", id: r.id }, owner);
     const fd = seededUpload(d, pema, "ASSET_EVIDENCE", "gge-fixed-deposit-certificate-2025.pdf", { kind: "CORPORATE_RETURN", id: r.id }, owner);
     const balanceSheet = [
-      { id: "bs-1", itemKey: "AST_PLANT", description: "Solar panels and inverters", valueMinor: k(80_000_000), docIds: [] },
-      { id: "bs-2", itemKey: "AST_DEPOSITS", description: "Fixed deposit, DK Bank", valueMinor: k(20_000_000), docIds: [fd.id] },
-      { id: "bs-3", itemKey: "LIA_BANK_LOANS", description: "Project loan, DK Bank", valueMinor: k(50_000_000), docIds: [] }
+      { id: "bs-1", itemKey: "AST_PLANT", description: "Solar panels and inverters", valueMinor: k(800_000), docIds: [] },
+      { id: "bs-2", itemKey: "AST_DEPOSITS", description: "Fixed deposit, DK Bank", valueMinor: k(200_000), docIds: [fd.id] },
+      { id: "bs-3", itemKey: "LIA_BANK_LOANS", description: "Project loan, DK Bank", valueMinor: k(500_000), docIds: [] }
     ];
-    saveCorporateDraft(d, pema, r.id, { financials: { revenueMinor: k(250_000_000), otherIncomeMinor: k(8_000_000), expensesMinor: k(160_000_000), adjustments: [{ id: "adj-1", label: "Entertainment expenses added back", amountMinor: k(2_000_000) }] }, balanceSheet, auditedFsDocIds: [fs.id], fixedAssetDocIds: [fa.id], declarationAccepted: true });
+    saveCorporateDraft(d, pema, r.id, { financials: { revenueMinor: k(2_500_000), otherIncomeMinor: k(80_000), expensesMinor: k(1_600_000), adjustments: [{ id: "adj-1", label: "Entertainment expenses added back", amountMinor: k(20_000) }] }, balanceSheet, auditedFsDocIds: [fs.id], fixedAssetDocIds: [fa.id], declarationAccepted: true });
     submitCorporate(d, pema, r.id);
     return r;
   });
@@ -427,7 +483,7 @@ export function buildSeed(): Db {
     const owner = { kind: "COMPANY" as const, id: "co-mvh" };
     const fs = seededUpload(d, maya, "AUDITED_FINANCIALS", "mvh-audited-financial-statements-2025.pdf", { kind: "CORPORATE_RETURN", id: r.id }, owner);
     const fa = seededUpload(d, maya, "FIXED_ASSET_REPORT", "mvh-fixed-assets-2025.pdf", { kind: "CORPORATE_RETURN", id: r.id }, owner);
-    saveCorporateDraft(d, maya, r.id, { financials: { revenueMinor: k(60_000_000), otherIncomeMinor: 0, expensesMinor: k(50_000_000), adjustments: [] }, auditedFsDocIds: [fs.id], fixedAssetDocIds: [fa.id], declarationAccepted: true });
+    saveCorporateDraft(d, maya, r.id, { financials: { revenueMinor: k(600_000), otherIncomeMinor: 0, expensesMinor: k(500_000), adjustments: [] }, auditedFsDocIds: [fs.id], fixedAssetDocIds: [fa.id], declarationAccepted: true });
     submitCorporate(d, maya, r.id);
     return r;
   });
@@ -443,6 +499,24 @@ export function buildSeed(): Db {
   withClock("2026-11-01T08:00:00.000Z", () => {
     setOrganizationOfficer(d, deki, "co-gge", "usr-ugyen");
     setOrganizationOfficer(d, deki, "co-mvh", "usr-kinley");
+  });
+
+  // Ugyen's own to-dos and notes, and messages with a colleague and a taxpayer.
+  const ugyen = actorOf(d, "usr-ugyen");
+  const kinley = actorOf(d, "usr-kinley");
+  withClock("2026-11-20T09:00:00.000Z", () => {
+    addTask(d, ugyen, { title: "Phone Chimi Dema about the missing export statements", dueDate: "2026-11-27", assessmentId: c26.assessmentId });
+    addTask(d, ugyen, { title: "Summarise Gelephu Green Energy's monthly TDS filings for the team meeting", dueDate: "2026-12-04" });
+    addTask(d, ugyen, { title: "Read GMCA's note on relief evidence for 2026" });
+    setTaskDone(d, ugyen, d.officerTasks.find((t) => t.title.startsWith("Read GMCA"))!.id, true);
+    addPersonalNote(d, ugyen, "Druk Digital Labs pays several freelance consultants. Check their returns declare it (Tashi Namgay is one).");
+  });
+  withClock("2026-11-21T10:30:00.000Z", () => {
+    startConversation(d, kinley, { kind: "STAFF", subject: "Assets bought before incorporation", staffIds: ["usr-ugyen"], assessmentId: mvh.assessmentId, text: "Ugyen, Mindful Valley's fixed asset register lists kitchen equipment bought in 2024, before the company was incorporated. Have you seen this on one of your cases? How did you treat it?" });
+  });
+  withClock("2026-11-19T07:50:00.000Z", () => {
+    const c = startConversation(d, ugyen, { kind: "TAXPAYER", subject: "Your 2026 return", owner: { kind: "INDIVIDUAL", id: "tp-sonam" }, assessmentId: s26.assessmentId, text: "Thank you for sending the renewed certificate. I'm checking it now and will let you know if anything else is needed." });
+    withClock("2026-11-19T12:05:00.000Z", () => sendMessage(d, actorOf(d, "usr-sonam"), c.id, "Thank you. I can also send the medical board letter if that helps."));
   });
 
   // Older notifications count as read so the demo inbox shows only recent activity.

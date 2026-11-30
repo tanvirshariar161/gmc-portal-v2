@@ -1,32 +1,24 @@
-# GMCA Income Tax · Version 2 prototype
+# GMCA Tax System · Version 3 prototype
 
-A demonstration prototype of the GMCA Digital Income Tax Administration Platform, built from `ROLE_CONTEXT.md`. It runs entirely in the browser with fictional seeded data. Every external system (NDI, Immigration, Corporate Registry, DK Bank) is simulated.
+Version 3 starts from version 2 as it is live (https://dbngku-etszb.slsblx.com) and changes three things: a rebuilt GMCA Tax Officer workspace, every amount in US dollars, and the "GMCA Tax System" name beside the logo. It runs entirely in the browser with fictional seeded data. Every external system (NDI, Immigration, Corporate Registry, DK Bank) is simulated.
 
-Version 1 (`apps/portal`) is unchanged and can run at the same time.
+Versions 1 (`apps/portal`) and 2 (`apps/portal-v2`) are unchanged and can run at the same time.
 
 ## Run
 
 ```bash
-cd apps/portal-v2
+cd apps/portal-v3
 npm install
-npm run dev        # http://localhost:5175  (version 1 uses 5174)
+npm run dev        # http://localhost:5176  (version 1 uses 5174, version 2 5175)
 npm test           # calculation, currency, permissions, payments, submission
 npm run build      # typecheck + production build
 ```
 
-Data lives in this browser's `localStorage` (`gmca-v2:db`). To return to the seeded state, sign in as the tax administrator and use **Reset data** under *Integration settings*.
+Data lives in this browser's `localStorage` (`gmca-v3:db`). To return to the seeded state, sign in as the tax administrator and use **Reset data** under *Integration settings*.
 
-## Deploy (SELISE Blocks)
+## Deploy
 
-Blocks Release builds and hosts this app from the repository `tanvirshariar161/gmc-portal-v2`, branch `dev`, which holds only this folder. `Dockerfile` runs the tests, builds the app and serves `dist` with nginx on port 8080 (`nginx.conf` sends every route to `index.html`). Version 1 is a separate Blocks deployment.
-
-To publish changes from this monorepo, commit them here, push the folder, then deploy:
-
-```bash
-git subtree push --prefix apps/portal-v2 v2-pages dev
-blocks release deploy --repo tanvirshariar161/gmc-portal-v2 --dry-run --json
-blocks release deploy --repo tanvirshariar161/gmc-portal-v2 --yes --wait --json
-```
+Not deployed yet. Version 2's Blocks deployment (`tanvirshariar161/gmc-portal-v2`) stays as it is; version 3 would need its own release repository and Blocks deployment, set up the same way (`Dockerfile` runs the tests, builds and serves `dist` with nginx on port 8080).
 
 ## Sample accounts
 
@@ -34,10 +26,11 @@ Sign in with email and password. Every seeded account uses the password `Gmca@20
 
 | Account | Person | What to show |
 |---|---|---|
-| Citizen taxpayer | Karma Dorji | Continue the 2026 return: employer income (US$5,000 a month: Nu 5,000,000 for the year, TDS Nu 250,000, net Nu 4,700,000) and a US$10,000 freelance source (Nu 1,000,000) are filled in, leaving Nu 60,000 to pay. **Pay my tax** opens the simulated DK Bank page (connecting, approve, confirming) and the return is submitted once the bank confirms. Add income with **Sync statement from DK Bank** (simulated: rent and interest, statement attached) or **Bank statement upload**, claim a relief, declare assets, investments (a document per row) and liabilities, review the calculation, submit, open the Acknowledgement Certificate. In Tax history, open the 2025 return read-only with its certificate, Notice of Assessment and payment receipt. |
-| Foreign taxpayer | Anika Rao | Signs in with a one-time code. Happy path: nothing filed yet. Start the 2026 return: employer pay (₹1,000,000 a month: Nu 10,000,000 for the year, TDS Nu 500,000, net Nu 9,400,000) and TDS are filled in, with no additional income or assets step for foreign nationals. Review, then **Pay my tax** (Nu 170,000) through DK Bank and the return is submitted. |
+| Citizen taxpayer | Karma Dorji | Continue the 2026 return: employer income ($5,000 a month: $50,000 for the year, TDS $2,500, net $47,000) and a $10,000 freelance source are filled in, leaving $600 to pay. **Pay my tax** opens the simulated DK Bank page (connecting, approve, confirming) and the return is submitted once the bank confirms. Add income with **Sync statement from DK Bank** (simulated: rent and interest, statement attached) or **Bank statement upload**, claim a relief, declare assets, investments (a document per row) and liabilities, review the calculation, submit, open the Acknowledgement Certificate. In Tax history, open the 2025 return read-only with its certificate, Notice of Assessment and payment receipt. |
+| Foreign taxpayer | Anika Rao | Signs in with a one-time code. Happy path: nothing filed yet. Start the 2026 return: employer pay (₹1,000,000 a month: $100,000 for the year, TDS $5,000, net $94,000) and TDS are filled in, with no additional income or assets step for foreign nationals. Review, then **Pay my tax** ($1,700) through DK Bank and the return is submitted. |
 | Corporate Tax Payer | Pema Wangchuk | Signs in with a one-time code. Start the November 2026 declaration, change an employee's pay currency or import pay from a CSV saved in Excel (download the template, edit, upload, review, apply). See the total split by pay currency, then either submit and pay through DK Bank, or say you've already paid in DK Bank and upload the receipt. Pay October (still outstanding). Add a foreign employee (verified by the simulated Immigration System). File the 2026 corporate return and see the recorded 5% incentive applied. |
-| GMCA Tax Officer | Ugyen Tshering | Covers Gelephu Green Energy (Kinley Wangmo covers Mindful Valley Hospitality): returns from the organization and its employees are assigned to him on submission, and the overview lists his organizations. *Assessment of returns* has three tabs: Individual, Corporate and Information Requests. Pick up an unassigned return, review the evidence, verify the calculation, record an adjustment or request information, then complete the assessment and issue the Notice of Assessment. A case assigned to Kinley Wangmo is read-only for Ugyen. In *Payments & liabilities*, open any row to see the liability, every payment attempt and its reconciliation. *Taxpayers & companies* opens each record, where the officer records tax residency. |
+| GMCA Tax Officer | Ugyen Tshering | Covers Gelephu Green Energy (Kinley Wangmo covers Mindful Valley Hospitality). **My work** opens on what to do today, most urgent first: Chimi Dema's answer is 5 days late (*Follow up*), Sonam Choden answered a request (*Review the response*), Kezang Choden is *Ready to assess*, and Tashi Namgay's return has not been picked up. Beside it: his own to-dos (add, tick, link to a case), private notes and unread messages; a four-step guide explains checking versus assessing. **A case** shows three steps. *1 Check the return*: a checking list where the platform ticks what it can verify (identity, completeness, employer TDS declarations, the recalculated tax) and the officer confirms the rest, marks each document, notes issues, or **Asks the taxpayer** for documents with a due date (s.64). *2 Make the assessment*: accept the return as filed, or assess with adjustments to chargeable income or the TDS credit (s.72(2)); the tax is recalculated and the notice preview shows return against assessment, the payment date (one month, s.85) and the objection date (s.76(3)). *3 Notice issued*. Try Kezang: add $2,000 rental income (tax $1,000 to $1,140, $140 to pay) and issue the notice. Each case has internal notes, messages with a colleague and with the taxpayer, a "remind me" to-do and its history. **Follow-ups** lists every request by due date with late ones first; send a reminder or give more time. **Messages** holds conversations with colleagues and taxpayers; taxpayers never see officer conversations. |
+| Taxpayer answering GMCA | Sonam Choden | Signs in with Bhutan NDI. Answers requests with a message and documents, and replies to her officer under *Messages* (*Conversations with GMCA*). The Notice of Assessment states the payment date and her right to object. |
 | GMCA Tax Administrator | Deki Pelden | Set tax rules for any financial year (*Add financial year*, type a year such as 2030, edit, publish), edit reliefs and taxpayer classes, record or revoke an incentive, add an exchange rate, switch integrations to *no match / unavailable / always fail*, read the audit log. *Officer assignments*: assign a tax officer to each organization (one officer can cover several); open unassigned cases move with it. Organizations come from company registration or from **Import CSV** (download the template; rows with problems are listed and left out; an optional tax officer email assigns the officer). The first representative who registers with an imported UEN takes the organization over. Every rule page (tax configuration, classification, reliefs, incentives, currencies) has **Download Workbook Template**: the rules, including unpublished edits, applied to a demo taxpayer and company with live formulas, so changing a yellow cell shows the effect. No access to users and roles. |
 | GMCA System Admin | Tandin Wangdi | Two modules only. *Users*: the account table, with **Create user** opening a form for name, email, role and job title; change staff roles, deactivate accounts. *Roles*: the role table and the permissions each role has. The platform keeps at least one active system admin and one active tax administrator. |
 
@@ -61,16 +54,17 @@ src/
 - **Integration boundary.** `IdentityVerificationProvider`, `ImmigrationVerificationProvider`, `CompanyRegistryProvider` and `PaymentProvider` have seeded implementations only. Real adapters can replace them without changes to the UI.
 - **Reproducible calculations.** Each return or declaration stores a calculation snapshot with the rule set version it used. Publishing new rules creates a new version, and submitted snapshots keep the version they were filed with.
 - **Separate statuses.** Submission (draft/submitted), assessment (not assigned to completed), payment (unpaid, pending, partially paid, paid, failed) and document review are each tracked on their own.
-- **Human oversight.** A calculation never becomes an assessment on its own. An assigned officer verifies it and completes the assessment. Adjustments are separate records with a reason, and the taxpayer's declaration is never edited.
+- **Checking, then assessing.** `services/checklist.ts` builds each return's checking list from records already on the platform; items needing judgement wait for the officer. `services/assessment.ts` runs the two stages: checking (with information requests, reminders and responses) ends in `CHECKED`; only then can the officer add adjustments (to chargeable income or the TDS credit) and issue the notice. The tax is recalculated with the rule set the return was filed under. A calculation never becomes an assessment on its own, and the taxpayer's declaration is never edited.
+- **Officer workspace.** `services/officerWork.ts` works out each case's stage and next step, so the work list needs no upkeep; officers' own to-dos and private notes live beside it. `services/chat.ts` holds conversations: officer-only (STAFF) or with a taxpayer (TAXPAYER); a taxpayer can see and reply only in their own.
 - **Persistence.** Storage is replaceable: swap `domain/store.ts` for an API client to move to a server (NestJS/PostgreSQL per `PRODUCT.md`, or SELISE Blocks as in version 1).
 
 Long guidance under a page or section heading sits behind an info icon before the heading; short guidance stays visible.
 
 ## Rules from GMCA sources
 
-- **Individual bands** follow the GMC Income Tax Act 2025 (US$ 10,000 / 30,000 / 60,000 / 100,000 / 200,000 / 500,000 at 0% to 15%), entered in Nu as below. These are the values version 1 recorded from the Act; verify them against the Act text.
-- **Monthly TDS** follows GMCA's TDS note. The rate applies to the whole month's pay, and each bracket includes its upper limit (US$ 1,000 / 3,000 / 25,000, entered in Nu as below).
-- **Amounts in ngultrum.** The reporting currency is BTN, shown as "Nu". The Act bands and the TDS table are entered in Nu at a round US$1 = Nu 100: individual bands 0% to Nu 1,000,000, 5% to 3,000,000, 7% to 6,000,000, 9% to 10,000,000, 11% to 20,000,000, 13% to 50,000,000, then 15%; monthly TDS 0% up to Nu 100,000, 2% up to 300,000, 5% up to 2,500,000, then 10%. GMCA's TDS note converts at US$1 = Nu 96.35; add that rate under Currencies to use it.
+- **Individual bands** follow the GMC Income Tax Act 2025 (US$ 10,000 / 30,000 / 60,000 / 100,000 / 200,000 / 500,000 at 0% to 15%), in US dollars as below. These are the values version 1 recorded from the Act; verify them against the Act text.
+- **Monthly TDS** follows GMCA's TDS note. The rate applies to the whole month's pay, and each bracket includes its upper limit (US$ 1,000 / 3,000 / 25,000, in US dollars as below).
+- **Amounts in US dollars.** The GMC Income Tax Act 2025 (s.62A) denominates tax computations in US dollars, so the reporting currency is USD. Act bands: 0% to $10,000, 5% to $30,000, 7% to $60,000, 9% to $100,000, 11% to $200,000, 13% to $500,000, then 15%; monthly TDS 0% up to $1,000, 2% up to $3,000, 5% up to $25,000, then 10%. Pay in other currencies converts at round demo rates (Nu 100 = $1, ₹100 = $1, S$1 = $0.75, ฿100 = $3, €1 = $1.20). GMCA's TDS note converts at US$1 = Nu 96.35; add that rate under Currencies to use it.
 - **Filing deadline.** YA returns (income year + 1) are due 30 April. The date is configurable under Tax configuration and shown as "days left" on the taxpayer overview.
 - **Rules per financial year.** Each rule set has the year it applies from; it applies until a later year has its own. Publishing for a year with no rules of its own creates that year's first version (for example `FY2028.1`).
 
@@ -78,17 +72,17 @@ Long guidance under a page or section heading sits behind an info icon before th
 
 All of these are configurable by the tax administrator.
 
-- **Easy numbers.** Rates are round Nu per unit: US$1 = Nu 100, ₹1 = Nu 1, S$1 = Nu 75, ฿1 = Nu 3, €1 = Nu 120, A$1 = Nu 60. Salaries are round too (US$5,000, Nu 500,000, ₹1,000,000) and sit in the 5% TDS band, so TDS, the 1% health contribution, net pay, monthly totals and the tax due all come out round. Whole amounts show without decimals.
+- **Easy numbers.** Rates are round US dollars per unit: Nu 100 = $1, ₹100 = $1, S$1 = $0.75, ฿100 = $3, €1 = $1.20, A$1 = $0.60. Salaries are round too ($5,000, $20,000, ₹1,000,000) and mostly sit in the 5% TDS band, so TDS, the 1% health contribution, net pay, monthly totals and the tax due all come out round. Whole amounts show without decimals.
 - **Assets and liabilities.** Citizens and companies list what they owned and owed on 31 December, using the asset and liability types in the tax item catalogue. Investments are asset types marked as investments. The figures are declared for information and don't change the tax.
 - **Payment evidence.** A declaration paid in DK Bank before submitting counts as paid at once; GMCA verifies the uploaded receipt later.
 
-- Reporting currency BTN, shown as "Nu"; USD shows a $ sign and other currencies their ISO code. Illustrative exchange rates for USD, INR, SGD, THB, EUR and AUD. GBP has no rate, to show the *conversion pending* state. Conversion uses the rate in force at the end of the income or payroll period. Rounding is half-up to the cent.
+- Reporting currency USD, shown with a $ sign; ngultrum shows as "Nu" and other currencies their ISO code. Illustrative exchange rates for BTN, INR, SGD, THB, EUR and AUD. GBP has no rate, to show the *conversion pending* state. Conversion uses the rate in force at the end of the income or payroll period. Rounding is half-up to the cent.
 - Health contribution is 1% for all employees. No social security (clean wage policy).
 - Rates come from **taxpayer classes** (Admin → Tax classification). Individuals match on citizenship and GMCA-recorded residency; businesses on entity type. The first enabled match applies, and every taxpayer must resolve before a rule set can be published. Seeded: non-resident 0% flat, resident and not-determined on the Act bands, company and sole proprietorship 15% flat. A "non-citizen 0% to 2030" class (from secondary sources) is seeded switched off. Nationality alone never changes the treatment unless GMCA turns that class on.
 - The approved incentive for Gelephu Green Energy is 5%; incentives override the class rate.
 - The **tax item catalogue** classifies income (taxable, exempt, final withholding; GMC or foreign source), expenses (deductible, partly, not, capitalised), assets (capital allowance with rate and method, full write-off, none) and liabilities (deductible when paid, interest deductible with optional EBITDA limit, no effect). Individual income items are the categories on the return. Expense, asset and liability items are configuration only until the corporate return gets schedules.
 - Relief limits and evidence examples are illustrative. Carry-forward of excess TDS is *not configured*.
-- Financial year equals the calendar year. The information-request response period is 14 days. No penalties or interest.
+- Financial year equals the calendar year. The information-request response period defaults to 14 days (the Act asks for a reasonable time, s.64; GMCA to confirm). No penalties or interest.
 - History before FY2026 is demonstration data. It does not imply legacy migration.
 
 ## Open questions for GMCA

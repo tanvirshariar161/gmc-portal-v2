@@ -63,6 +63,7 @@ const ASSESSMENT: Record<AssessmentStatus, [StatusFamily, string]> = {
   UNDER_REVIEW: ["review", "Under review"],
   INFO_REQUIRED: ["action", "Additional information required"],
   RESPONSE_RECEIVED: ["review", "Response received"],
+  CHECKED: ["review", "Checked, assessment next"],
   COMPLETED: ["approved", "Assessment completed"]
 };
 const PAYMENT: Record<PaymentStatus, [StatusFamily, string]> = {

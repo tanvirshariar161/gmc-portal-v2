@@ -81,7 +81,7 @@ export function useDb(): Db {
 
 // ---------- Session (demo sign-in) ----------
 
-const SESSION_KEY = "gmca-v2:session";
+const SESSION_KEY = "gmca-v3:session";
 
 type SessionValue = { user: User | null; actor: Actor | null; signIn: (userId: string) => void; signOut: () => void };
 const SessionContext = createContext<SessionValue | null>(null);
@@ -221,6 +221,6 @@ export function useRunPublic() {
 
 export function useDocumentTitle(title: string) {
   useEffect(() => {
-    document.title = `${title} · GMCA Income Tax`;
+    document.title = `${title} · GMCA Tax System`;
   }, [title]);
 }
