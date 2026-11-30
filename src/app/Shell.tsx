@@ -349,10 +349,10 @@ export function SiteFooter() {
       <div className="page flex items-center justify-between gap-4">
         <SeliseBlocksLogo className="h-10 w-auto shrink-0 text-black dark:text-[#f5f5f5]" />
         <p className="text-right">
-          <a href="https://gmc.bt/" target="_blank" rel="noreferrer" className="underline-offset-4 hover:text-fg hover:underline">
+          GMCA Tax System ·{" "}
+          <a href="https://gmc.bt/" target="_blank" rel="noreferrer" className="no-underline hover:text-fg">
             Gelephu Mindfulness City Authority
-          </a>{" "}
-          · GMCA Tax System
+          </a>
         </p>
       </div>
     </footer>
