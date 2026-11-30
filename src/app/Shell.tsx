@@ -40,6 +40,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { isRead, notificationsFor } from "../features/shared/queries";
 import { conversationsFor, unreadIn } from "../services/chat";
 import { HOME, Link, navigate, useDb, useLocation, useSession } from "./core";
+import { SeliseBlocksLogo } from "./SeliseBlocksLogo";
 
 /** `badge` names a count shown beside the item: late follow-ups, or unread messages. */
 type NavItem = { to: string; label: string; icon: typeof Home; exact?: boolean; also?: string[]; badge?: "followUps" | "messages" };
@@ -337,7 +338,23 @@ export function Shell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
-      <footer className="border-t border-line py-8 text-center text-sm text-muted">Gelephu Mindfulness City Authority · GMCA Tax System</footer>
+      <SiteFooter />
     </div>
+  );
+}
+
+export function SiteFooter() {
+  return (
+    <footer className="border-t border-line py-8 text-sm text-muted">
+      <div className="page flex items-center justify-between gap-4">
+        <SeliseBlocksLogo className="h-8 w-auto shrink-0 text-black dark:text-[#f5f5f5]" />
+        <p className="text-right">
+          <a href="https://gmc.bt/" target="_blank" rel="noreferrer" className="underline-offset-4 hover:text-fg hover:underline">
+            Gelephu Mindfulness City Authority
+          </a>{" "}
+          · GMCA Tax System
+        </p>
+      </div>
+    </footer>
   );
 }

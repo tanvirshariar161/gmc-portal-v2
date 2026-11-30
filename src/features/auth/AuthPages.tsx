@@ -2,7 +2,7 @@ import { ArrowRight, Building2, CalendarClock, CheckCircle2, FileCheck2, Globe2,
 import { useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { Link, navigate, useDb, useDocumentTitle, useRunPublic, useSession } from "../../app/core";
-import { Logo } from "../../app/Shell";
+import { Logo, SiteFooter } from "../../app/Shell";
 import { ServiceError } from "../../domain/store";
 import type { User } from "../../domain/types";
 import { formatDate } from "../../lib/format";
@@ -32,7 +32,7 @@ function PublicFrame({ children, wide }: { children: ReactNode; wide?: boolean }
       <main id="main" className={cn("page flex-1 pb-20 pt-10", wide ? "" : "max-w-3xl")}>
         {children}
       </main>
-      <footer className="border-t border-line py-8 text-center text-sm text-muted">Gelephu Mindfulness City Authority · GMCA Tax System</footer>
+      <SiteFooter />
     </div>
   );
 }
