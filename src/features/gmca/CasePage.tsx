@@ -242,7 +242,10 @@ function KeyFigures({ db, a }: { db: Db; a: Assessment }) {
 function CheckStep({ db, a, mine, onAsk }: { db: Db; a: Assessment; mine: boolean; onAsk?: (item: CheckItem | null) => void }) {
   const items = checklistFor(db, a);
   const editable = mine && (a.status === "UNDER_REVIEW" || a.status === "INFO_REQUIRED" || a.status === "RESPONSE_RECEIVED");
-  const [open, setOpen] = useState(a.status !== "COMPLETED" && a.status !== "CHECKED");
+  // Collapsible only once checking is finished; while checking (including after a reopen) the list is always shown.
+  const collapsible = a.status === "COMPLETED" || a.status === "CHECKED";
+  const [shown, setShown] = useState(false);
+  const open = !collapsible || shown;
   const done = items.filter((x) => x.done).length;
   const canAsk = editable && !!onAsk;
   return (
@@ -255,7 +258,7 @@ function CheckStep({ db, a, mine, onAsk }: { db: Db; a: Assessment; mine: boolea
           <h2 className="font-serif text-xl sm:text-[1.375rem]">1 · Check the return</h2>
         </div>
         <span className="flex gap-2">
-          {a.status === "CHECKED" || a.status === "COMPLETED" ? <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"} checking list <ChevronDown className={cn("transition-transform", open && "rotate-180")} /></Button> : null}
+          {collapsible ? <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setShown(!shown)}>{open ? "Hide" : "Show"} checking list <ChevronDown className={cn("transition-transform", open && "rotate-180")} /></Button> : null}
         </span>
       </div>
       <div className="h-1.5 w-full bg-sunk" role="progressbar" aria-label="Checking progress" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={done}>
