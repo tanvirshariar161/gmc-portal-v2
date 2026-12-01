@@ -66,7 +66,7 @@ function SignInIntro({ onDark }: { onDark?: boolean }) {
   return (
     <>
       <Eyebrow tone={onDark ? "onGreen" : "brand"} className={onDark ? "text-[#fffbf2] [&>span]:bg-[#fffbf2]" : undefined}>GMCA Tax System</Eyebrow>
-      <h1 className={cn("display text-[2.5rem] sm:text-[3.5rem]", onDark && "text-white")}>Your income tax, in one place.</h1>
+      <h1 className={cn("display text-[2.5rem] sm:text-[3.5rem]", onDark && "text-white")}>Your tax in one place</h1>
       <p className={cn("max-w-xl text-[15px] leading-relaxed", onDark ? "text-white/80" : "text-muted")}>
         File your return, see what your employer has reported, pay and get your notices from the Gelephu Mindfulness City Authority. Most of your return is filled in for you.
       </p>

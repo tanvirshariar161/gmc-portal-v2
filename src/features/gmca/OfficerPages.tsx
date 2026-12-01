@@ -1,4 +1,4 @@
-import { ArrowRight, BellRing, Check, MessageSquarePlus, Plus, Search, StickyNote, Trash2, X } from "lucide-react";
+import { ArrowRight, BellRing, Check, Info, MessageSquarePlus, Plus, Search, StickyNote, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, navigate, useActor, useDb, useDocumentTitle, useRun } from "../../app/core";
 import type { Conversation, Db, InformationRequest, OfficerNote, OfficerTask, OwnerRef } from "../../domain/types";
@@ -30,9 +30,10 @@ const GUIDE_KEY = "gmca-v3:officer-guide-hidden";
 
 function readGuideHidden() {
   try {
-    return localStorage.getItem(GUIDE_KEY) === "1";
+    // Collapsed by default; it opens only if the officer chose to keep it open.
+    return localStorage.getItem(GUIDE_KEY) !== "0";
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -58,7 +59,7 @@ export function MyWorkPage() {
       <PageHeader
         title="Home"
         lead={`${first}, ${work.now.length ? `${work.now.length} thing${work.now.length === 1 ? "" : "s"} need${work.now.length === 1 ? "s" : ""} you today` : "nothing needs you right now"}. ${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}.`}
-        actions={guideHidden ? <Button variant="ghost" size="sm" onClick={() => hideGuide(false)}>How assessing works</Button> : undefined}
+        actions={guideHidden ? <Button variant="ghost" size="sm" onClick={() => hideGuide(false)}><Info /> How assessing works</Button> : undefined}
       />
       {!guideHidden ? <HowItWorks onHide={() => hideGuide(true)} /> : null}
       <nav aria-label="Your cases by stage" className="grid grid-cols-2 border border-line bg-surface lg:grid-cols-4">
