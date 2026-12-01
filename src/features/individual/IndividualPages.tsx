@@ -290,7 +290,7 @@ export function ReturnDetail({ id, justSubmitted }: { id: string; justSubmitted:
                 ...(a.outcome.prepaidMinor ? [{ label: "Paid with the return", value: formatMoney(a.outcome.prepaidMinor) }] : []),
                 { label: a.outcome.balanceMinor >= 0 ? "Balance payable" : "Credit", value: <strong>{formatMoney(a.outcome.balanceMinor)}</strong> },
                 { label: "Outstanding now", value: l ? formatMoney(outstanding(l)) : "Nothing due" },
-                { label: "Assessed by", value: `${userName(db, a.outcome.by)}, ${formatDate(a.outcome.at)}` }
+                { label: "Assessed on", value: formatDate(a.outcome.at) }
               ]}
             />
             <p className="text-sm text-fg-2">{a.outcome.summary}</p>

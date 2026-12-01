@@ -445,7 +445,7 @@ function GeneratedBody({ db, doc }: { db: Db; doc: TaxDocument }) {
     const l = a.liabilityId ? db.liabilities.find((x) => x.id === a.liabilityId) : undefined;
     return (
       <CertificateFrame doc={doc} kind="Notice of Assessment">
-        <KeyValue rows={[...who, { label: "Return", value: reference }, { label: "Year", value: String(a.year) }, { label: "Assessment", value: a.outcome.basis === "AS_FILED" ? "Return accepted as filed (s.72(2)(a))" : "Assessed with adjustments (s.72(2)(b))" }, { label: "Assessed by", value: userName(db, a.outcome.by) }, { label: "Assessed on", value: formatDate(a.outcome.at) }]} />
+        <KeyValue rows={[...who, { label: "Return", value: reference }, { label: "Year", value: String(a.year) }, { label: "Assessment", value: a.outcome.basis === "AS_FILED" ? "Return accepted as filed (s.72(2)(a))" : "Assessed with adjustments (s.72(2)(b))" }, { label: "Assessed on", value: formatDate(a.outcome.at) }]} />
         <div className="border border-line">
           <table className="w-full text-sm">
             <caption className="sr-only">Assessment</caption>
@@ -508,7 +508,7 @@ function GeneratedBody({ db, doc }: { db: Db; doc: TaxDocument }) {
     if (!req) return null;
     return (
       <CertificateFrame doc={doc} kind="Request for Additional Information">
-        <KeyValue rows={[...who, { label: "Request", value: req.reference }, { label: "Respond by", value: formatDate(req.dueDate) }, { label: "From", value: userName(db, req.requestedBy) }]} />
+        <KeyValue rows={[...who, { label: "Request", value: req.reference }, { label: "Respond by", value: formatDate(req.dueDate) }]} />
         <p className="whitespace-pre-line text-[15px] leading-relaxed">{req.message}</p>
         {req.requiredDocuments.length ? (
           <div>
@@ -693,7 +693,7 @@ export function RequestPage({ id }: { id: string }) {
       <PageHeader title="Additional Information Required" lead={`GMCA is reviewing ${reference} and needs more from you.`} back={back} />
       <div className="grid max-w-3xl gap-6">
         <div className="panel grid gap-4 p-5">
-          <KeyValue rows={[{ label: "Request", value: req.reference }, { label: "Respond by", value: formatDate(req.dueDate) }, { label: "From", value: userName(db, req.requestedBy) }, { label: "Sent", value: formatDateTime(req.requestedAt) }, ...(req.reminders.length ? [{ label: "Reminders", value: `${req.reminders.length}, last on ${formatDate(req.reminders[req.reminders.length - 1]!.at)}` }] : [])]} />
+          <KeyValue rows={[{ label: "Request", value: req.reference }, { label: "Respond by", value: formatDate(req.dueDate) }, { label: "Sent", value: formatDateTime(req.requestedAt) }, ...(req.reminders.length ? [{ label: "Reminders", value: `${req.reminders.length}, last on ${formatDate(req.reminders[req.reminders.length - 1]!.at)}` }] : [])]} />
           <p className="whitespace-pre-line text-[15px] leading-relaxed">{req.message}</p>
           {req.requiredDocuments.length ? (
             <div>

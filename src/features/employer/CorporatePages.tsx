@@ -275,7 +275,7 @@ export function CorporateReturnDetail({ db, ret, justSubmitted, staffView }: { d
       ))}
       {a?.outcome ? (
         <div className="panel grid gap-3 p-5">
-          <KeyValue rows={[{ label: "Assessed tax", value: formatMoney(a.outcome.assessedTaxMinor) }, { label: "Balance payable", value: formatMoney(a.outcome.balanceMinor) }, { label: "Outstanding now", value: l ? formatMoney(outstanding(l)) : "Nothing due" }, { label: "Assessed by", value: `${userName(db, a.outcome.by)}, ${formatDate(a.outcome.at)}` }]} />
+          <KeyValue rows={[{ label: "Assessed tax", value: formatMoney(a.outcome.assessedTaxMinor) }, { label: "Balance payable", value: formatMoney(a.outcome.balanceMinor) }, { label: "Outstanding now", value: l ? formatMoney(outstanding(l)) : "Nothing due" }, { label: "Assessed on", value: formatDate(a.outcome.at) }]} />
           <p className="text-sm text-fg-2">{a.outcome.summary}</p>
           {!staffView && l && outstanding(l) > 0 && liabilityStatus(db, l) !== "PENDING" ? <Button className="w-fit" onClick={() => navigate(`/payments/${l.id}/pay`)}>Pay {formatMoney(outstanding(l))}</Button> : null}
         </div>

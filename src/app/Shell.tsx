@@ -13,6 +13,7 @@ import {
   Home,
   Inbox,
   LogOut,
+  RotateCcw,
   Menu,
   Moon,
   PlugZap,
@@ -32,7 +33,7 @@ import {
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { ROLE_LABEL } from "../domain/permissions";
-import { getPersistError } from "../domain/store";
+import { getPersistError, resetDemoData } from "../domain/store";
 import type { Role } from "../domain/types";
 import { formatDateTime } from "../lib/format";
 import { cn } from "../lib/utils";
@@ -296,6 +297,16 @@ export function Shell({ children }: { children: ReactNode }) {
                   <span className="text-xs font-normal text-muted">{context}</span>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={() => {
+                    if (window.confirm("Reset demo data? Everything changed in this browser is lost and you'll be signed out.")) {
+                      resetDemoData();
+                      signOut();
+                    }
+                  }}
+                >
+                  <RotateCcw className="size-4" /> Reset demo data
+                </DropdownMenuItem>
                 <DropdownMenuItem destructive onSelect={signOut}>
                   <LogOut className="size-4" /> Sign out
                 </DropdownMenuItem>

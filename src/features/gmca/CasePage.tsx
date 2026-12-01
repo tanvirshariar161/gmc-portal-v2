@@ -40,19 +40,17 @@ export function CasePage({ id }: { id: string }) {
   const { name, reference } = caseLabel(db, a);
   const mine = canActOnAssessment(actor, a);
   const stage = stageOf(a);
-  const ret = returnFor(db, a)!;
   const canRequest = mine && a.status !== "COMPLETED";
   const ask = (item: CheckItem | null) => setAsking(item);
   return (
     <>
       <PageHeader
         title={name}
-        lead={`${a.returnKind === "INDIVIDUAL" ? "Individual" : "Corporate"} income tax return ${a.year} · ${reference} · submitted ${formatDate(ret.submittedAt, "short")}`}
+        lead={`${a.returnKind === "INDIVIDUAL" ? "Individual" : "Corporate"} return ${a.year} · ${reference}`}
         back={{ to: "/gmca/queue", label: "Returns" }}
         actions={
           <span className="flex flex-wrap items-center gap-2 text-sm text-muted">
             <StatusBadge tone={stage === "ASSESSED" ? "approved" : stage === "WAITING" || stage === "RESPONSE" ? "action" : stage === "NEW" ? "neutral" : "review"}>{STAGE_LABEL[stage]}</StatusBadge>
-            Officer: {userName(db, a.assignedTo)}
             {canRequest ? <Button size="sm" onClick={() => ask(null)}><MessageSquarePlus /> Request documents</Button> : null}
           </span>
         }
@@ -82,9 +80,9 @@ export function CasePage({ id }: { id: string }) {
 function StageRail({ a }: { a: Assessment }) {
   const at = a.status === "COMPLETED" ? 2 : a.status === "CHECKED" ? 1 : 0;
   const steps = [
-    { title: "Check the return", hint: "Confirm the checking list. Ask the taxpayer for anything missing." },
-    { title: "Make the assessment", hint: "Accept the return as filed, or assess it with adjustments." },
-    { title: "Notice issued", hint: "The taxpayer has the notice, the amount and the payment date." }
+    { title: "Check the return" },
+    { title: "Make the assessment" },
+    { title: "Notice issued" }
   ];
   return (
     <ol className="grid border border-line bg-surface sm:grid-cols-3" aria-label="Assessment steps">
@@ -96,10 +94,7 @@ function StageRail({ a }: { a: Assessment }) {
             <span aria-hidden="true" className={cn("grid size-7 shrink-0 place-items-center rounded-full border text-xs font-medium", done ? "border-ok-line bg-ok-bg text-ok-fg" : current ? "border-primary bg-primary text-white" : "border-line text-muted")}>
               {done ? <Check className="size-4" /> : i + 1}
             </span>
-            <span className="grid gap-0.5">
-              <span className={cn("text-sm font-medium", current ? "text-brand-ink" : "text-fg")}>{s.title}</span>
-              <span className="text-xs text-muted">{s.hint}</span>
-            </span>
+            <span className={cn("self-center text-sm font-medium", current ? "text-brand-ink" : "text-fg")}>{s.title}</span>
           </li>
         );
       })}
@@ -159,7 +154,6 @@ function NextAction({ db, a, mine }: { db: Db; a: Assessment; mine: boolean }) {
         title={done === items.length ? "Every item is checked" : `${done} of ${items.length} items checked`}
         action={<Button size="sm" disabled={done < items.length} onClick={() => run((d, ac) => finishChecking(d, ac, a.id), "Checking finished. Make the assessment.")}>Finish checking</Button>}
       >
-        {done === items.length ? "Finish checking to make the assessment." : "Work through the checking list below. Items the platform could check are already ticked."}
       </Alert>
     );
   if (a.status === "CHECKED")
@@ -254,14 +248,11 @@ function CheckStep({ db, a, mine, onAsk }: { db: Db; a: Assessment; mine: boolea
   return (
     <section className="grid gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="grid gap-1">
-          <div className="flex items-center gap-1.5">
-            <InfoTip label="checking the return">
-              Checking confirms the return is complete and its figures are supported, before any decision on the tax. The platform ticks what it can verify from records GMCA already holds (identity, employer declarations, relief limits, the calculation). You confirm the rest. When something is missing, ask the taxpayer in writing (Income Tax Act 2025, s.64) and give a reasonable time to answer.
-            </InfoTip>
-            <h2 className="font-serif text-xl sm:text-[1.375rem]">1 · Check the return</h2>
-          </div>
-          <p className="text-sm text-muted">{done} of {items.length} done{items.some((x) => x.issue) ? ` · ${items.filter((x) => x.issue).length} issue${items.filter((x) => x.issue).length === 1 ? "" : "s"} noted` : ""}</p>
+        <div className="flex items-center gap-1.5">
+          <InfoTip label="checking the return">
+            The platform ticks what it can verify from GMCA records. You confirm the rest. If something is missing, ask the taxpayer in writing (s.64).
+          </InfoTip>
+          <h2 className="font-serif text-xl sm:text-[1.375rem]">1 · Check the return</h2>
         </div>
         <span className="flex gap-2">
           {a.status === "CHECKED" || a.status === "COMPLETED" ? <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"} checking list <ChevronDown className={cn("transition-transform", open && "rotate-180")} /></Button> : null}
@@ -298,7 +289,7 @@ function CheckRow({ db, a, item, editable, canAsk, onAsk }: { db: Db; a: Assessm
   ) : (
     <Circle className="size-5 text-muted" aria-hidden="true" />
   );
-  const state = item.issue ? "Issue noted" : item.record ? `Confirmed by ${userName(db, item.record.by)}` : item.done ? "Checked by the platform" : item.system && !item.system.ok ? "The platform found a problem" : "To check";
+  const state = item.issue ? "Issue noted" : item.done ? "Done" : item.system && !item.system.ok ? "Problem found" : "To check";
   return (
     <li className="border-b border-line-soft last:border-0">
       <button type="button" className="flex w-full items-start gap-3 px-5 py-4 text-left hover:bg-sunk" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
@@ -327,14 +318,12 @@ function CheckRow({ db, a, item, editable, canAsk, onAsk }: { db: Db; a: Assessm
               })}
             </ul>
           ) : null}
-          {item.record ? (
-            <p className={cn("border px-3 py-2", item.issue ? "border-act-line bg-act-bg text-act-fg" : "border-ok-line bg-ok-bg text-ok-fg")}>
-              {item.issue ? `Issue: ${item.record.note}` : "Confirmed"}{item.record.note && !item.issue ? `: ${item.record.note}` : ""} · {userName(db, item.record.by)}, {formatDateTime(item.record.at)}
-            </p>
+          {item.record?.note ? (
+            <p className={cn("border px-3 py-2", item.issue ? "border-act-line bg-act-bg text-act-fg" : "border-ok-line bg-ok-bg text-ok-fg")}>{item.record.note}</p>
           ) : null}
           {linked.map((r) => (
             <p key={r.id} className="text-xs text-muted">
-              Asked the taxpayer in {r.reference} on {formatDate(r.requestedAt, "short")} · {r.status === "OPEN" ? `waiting, due ${formatDate(r.dueDate, "short")}` : r.status === "RESPONDED" ? "answered" : "closed"}
+              Requested · {r.status === "OPEN" ? `due ${formatDate(r.dueDate, "short")}` : r.status === "RESPONDED" ? "answered" : "closed"}
             </p>
           ))}
           {editable ? (
@@ -349,7 +338,7 @@ function CheckRow({ db, a, item, editable, canAsk, onAsk }: { db: Db; a: Assessm
                   }
                 }}
               >
-                <TextArea label="What is wrong?" rows={2} value={note} onChange={(e) => setNote(e.target.value)} hint="Internal. You decide what to do about it when you make the assessment, or ask the taxpayer." />
+                <TextArea label="What is wrong?" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
                 <span className="flex gap-2">
                   <Button size="sm" type="submit">Save issue</Button>
                   <Button size="sm" variant="secondary" onClick={() => setNoting(false)}>Cancel</Button>
@@ -427,7 +416,7 @@ function RequestsPanel({ db, a, mine, onAsk }: { db: Db; a: Assessment; mine: bo
                 </div>
                 <p className="text-muted">{r.message}</p>
                 <p className="text-xs text-muted">
-                  {r.reference} · sent {formatDate(r.requestedAt, "short")} by {userName(db, r.requestedBy)}
+                  {r.reference} · sent {formatDate(r.requestedAt, "short")}
                   {r.reminders.length ? ` · ${r.reminders.length} reminder${r.reminders.length === 1 ? "" : "s"}, last ${formatDate(r.reminders[r.reminders.length - 1]!.at, "short")}` : ""}
                   {r.letterDocId ? <> · <Link to={`/documents/${r.letterDocId}`} className="text-brand-ink underline-offset-4 hover:underline">Letter</Link></> : null}
                 </p>
@@ -722,8 +711,9 @@ function SidePanels({ db, a, mine }: { db: Db; a: Assessment; mine: boolean }) {
   const [tab, setTab] = useState<"NOTES" | "MESSAGES" | "HISTORY">("NOTES");
   const unread = db.conversations.filter((c) => c.assessmentId === a.id).length;
   return (
-    <div className="grid gap-4 border border-line bg-surface p-5">
+    <div className="border border-line bg-surface px-5 pb-5">
       <Tabs
+        dense
         label="Case tools"
         value={tab}
         onChange={setTab}
@@ -748,20 +738,19 @@ function CaseNotes({ db, a, mine }: { db: Db; a: Assessment; mine: boolean }) {
   return (
     <div className="grid gap-5">
       <div className="grid gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-medium">Case notes <span className="text-muted">{a.notes.length}</span></h3>
-          <Button size="sm" variant="secondary" onClick={() => setAdding("NOTE")}><Plus /> Add</Button>
+        <div>
+          <Button size="sm" variant="secondary" onClick={() => setAdding("NOTE")}><Plus /> Add note</Button>
         </div>
         {a.notes.length ? (
           <ul className="grid gap-3">
             {[...a.notes].reverse().map((n) => (
               <li key={n.id} className="border-l-2 border-line pl-3 text-sm">
                 <p className="whitespace-pre-line">{n.text}</p>
-                <p className="text-xs text-muted">{userName(db, n.by)}, {formatDateTime(n.at)}</p>
+                <p className="text-xs text-muted">{formatDateTime(n.at)}</p>
               </li>
             ))}
           </ul>
-        ) : <p className="text-sm text-muted">No notes. Officers see case notes; taxpayers never do.</p>}
+        ) : <p className="text-sm text-muted">No notes yet.</p>}
       </div>
       {mine ? (
         <div className="grid gap-3 border-t border-line-soft pt-4">
@@ -834,7 +823,7 @@ function CaseHistory({ db, a }: { db: Db; a: Assessment }) {
       {trail.map((e) => (
         <li key={e.id} className="grid gap-0.5 border-l-2 border-line pl-3 text-sm">
           <span>{e.summary}</span>
-          <span className="text-xs text-muted">{e.actorName}, {formatDateTime(e.at)}</span>
+          <span className="text-xs text-muted">{formatDateTime(e.at)}</span>
         </li>
       ))}
     </ol>

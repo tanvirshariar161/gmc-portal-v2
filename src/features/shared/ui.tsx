@@ -368,7 +368,7 @@ export function userName(db: Db, id?: string) {
 }
 
 /** WAI-ARIA tabs: one tab stop, arrow keys, Home and End move between tabs. `marker` flags a tab (e.g. unpublished changes). */
-export function Tabs<K extends string>({ label, tabs, value, onChange, children }: { label: string; tabs: { key: K; label: ReactNode; marker?: string }[]; value: K; onChange: (k: K) => void; children: ReactNode }) {
+export function Tabs<K extends string>({ label, tabs, value, onChange, children, dense }: { dense?: boolean; label: string; tabs: { key: K; label: ReactNode; marker?: string }[]; value: K; onChange: (k: K) => void; children: ReactNode }) {
   const id = useId();
   const onKey = (e: KeyboardEvent<HTMLButtonElement>) => {
     const i = tabs.findIndex((t) => t.key === value);
@@ -379,7 +379,7 @@ export function Tabs<K extends string>({ label, tabs, value, onChange, children 
     document.getElementById(`${id}-tab-${tabs[j]!.key}`)?.focus();
   };
   return (
-    <div className="grid gap-6">
+    <div className={cn("grid", dense ? "gap-4" : "gap-6")}>
       <div role="tablist" aria-label={label} className="flex flex-wrap border-b border-line">
         {tabs.map((t) => {
           const selected = t.key === value;

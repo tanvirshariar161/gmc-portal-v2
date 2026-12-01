@@ -665,7 +665,7 @@ export function TaxpayerWork({ owner }: { owner: OwnerRef }) {
             {caseNotes.map((n) => (
               <li key={n.id} className="grid gap-0.5 border-l-2 border-line pl-3">
                 <span className="whitespace-pre-line">{n.text}</span>
-                <span className="text-xs text-muted">Case note · {userName(db, n.by)}, {formatDateTime(n.at)} · <Link to={`/gmca/cases/${n.a.id}`} className="text-brand-ink underline-offset-4 hover:underline">{caseLabel(db, n.a).reference}</Link></span>
+                <span className="text-xs text-muted">Case note · {formatDateTime(n.at)} · <Link to={`/gmca/cases/${n.a.id}`} className="text-brand-ink underline-offset-4 hover:underline">{caseLabel(db, n.a).reference}</Link></span>
               </li>
             ))}
           </ul>
