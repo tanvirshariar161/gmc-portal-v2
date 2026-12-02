@@ -8,7 +8,7 @@ import { liabilityStatus } from "../../services/payments";
 import { cn } from "../../lib/utils";
 import { caseLabel } from "../../services/assessment";
 import { conversationsFor, startConversation, unreadIn } from "../../services/chat";
-import { today } from "../../services/clock";
+import { addDays, today } from "../../services/clock";
 import { addPersonalNote, addTask, concerns, daysBetween, officerWork, removePersonalNote, removeTask, setTaskDone, stageOf, STAGE_LABEL, tasksOf, workItem, type Stage, type WorkItem } from "../../services/officerWork";
 import { Button } from "../../shared/gmc/Button";
 import { SelectField, TextArea, TextField } from "../../shared/gmc/Form";
@@ -185,7 +185,8 @@ function AboutLink({ db, x }: { db: Db; x: { assessmentId?: string; about?: Owne
 
 export function TodoDialog({ db, onClose, preset = "" }: { db: Db; onClose: () => void; preset?: string }) {
   const run = useRun();
-  const [form, setForm] = useState({ title: "", due: "", about: preset });
+  // Demo: a to-do is filled in, due in three days.
+  const [form, setForm] = useState({ title: "Check the bank statements the taxpayer sent", due: addDays(today(), 3), about: preset });
   const save = () => {
     if (run((d, a) => addTask(d, a, { title: form.title, dueDate: form.due, ...parseAbout(form.about) }), "To-do added") !== undefined) onClose();
   };
@@ -200,7 +201,8 @@ export function TodoDialog({ db, onClose, preset = "" }: { db: Db; onClose: () =
 
 export function NoteDialog({ db, onClose, preset = "" }: { db: Db; onClose: () => void; preset?: string }) {
   const run = useRun();
-  const [form, setForm] = useState({ text: "", about: preset });
+  // Demo: a note is filled in.
+  const [form, setForm] = useState({ text: "Spoke to the taxpayer by phone. The missing statements will be uploaded this week.", about: preset });
   const save = () => {
     if (run((d, a) => addPersonalNote(d, a, form.text, parseAbout(form.about)), "Note saved") !== undefined) onClose();
   };
@@ -573,8 +575,9 @@ function ComposeDialog({ db, onClose }: { db: Db; onClose: () => void }) {
   const [to, setTo] = useState(colleagues[0]?.id ?? "");
   const [caseId, setCaseId] = useState("");
   const [taxpayer, setTaxpayer] = useState(myCases[0] ? `${myCases[0].owner.kind}:${myCases[0].owner.id}` : "");
-  const [subject, setSubject] = useState("");
-  const [text, setText] = useState("");
+  // Demo: a message is filled in.
+  const [subject, setSubject] = useState("Relief evidence for 2026 returns");
+  const [text, setText] = useState("Have you seen many expired disability certificates this year? I'd like us to treat them the same way.");
   const owners: { key: string; name: string }[] = [...db.taxpayers.map((t) => ({ key: `INDIVIDUAL:${t.id}`, name: t.fullName })), ...db.companies.map((c) => ({ key: `COMPANY:${c.id}`, name: c.name }))].sort((a, b) => a.name.localeCompare(b.name));
   const send = () => {
     const [k, id] = taxpayer.split(":") as [OwnerRef["kind"], string];

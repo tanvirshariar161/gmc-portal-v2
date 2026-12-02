@@ -15,9 +15,11 @@ import { RadioGroup, SelectField, TextField } from "../../shared/gmc/Form";
 import { ConversionView, CurrencySelect, RecordUpload, Section } from "../shared/ui";
 
 /** Version 2's additional income editor: each source has its own currency and its own bank statement. */
+/** Demo: a new source comes filled in as a year of flat rent; its bank statement attaches itself. */
 function blankSource(ret: IndividualTaxReturn, db: Db): IncomeSource {
-  const cat = individualIncomeItems(ruleSetForYear(db.ruleSets, ret.year))[0]!;
-  return { id: `${ret.id}-src-${Date.now().toString(36)}`, category: cat.key, description: "", payer: "", amountMinor: 0, currency: db.config.reportingCurrency, periodFrom: `${ret.year}-01-01`, periodTo: `${ret.year}-12-31`, classification: defaultSourceClassification(cat), supportingDocIds: [] };
+  const items = individualIncomeItems(ruleSetForYear(db.ruleSets, ret.year));
+  const cat = items.find((c) => c.key === "RENTAL") ?? items[0]!;
+  return { id: `${ret.id}-src-${Date.now().toString(36)}`, category: cat.key, description: "Flat rent, Gelephu ($200 a month)", payer: "Tenant", amountMinor: 240_000, currency: db.config.reportingCurrency, periodFrom: `${ret.year}-01-01`, periodTo: `${ret.year}-12-31`, classification: defaultSourceClassification(cat), supportingDocIds: [] };
 }
 
 /** One of the two ways to add income: a large, clearly labelled choice. */
@@ -60,7 +62,7 @@ export function AdditionalIncome({ db, ret, sources, setSources, onDocsChanged, 
           body="Enter an income source yourself and upload a statement from any bank."
           onClick={() => {
             const s = { ...blankSource(ret, db), statementSource: "UPLOAD" as const };
-            setAmounts({ ...amounts, [s.id]: "" });
+            setAmounts({ ...amounts, [s.id]: minorToInput(s.amountMinor) });
             setSources([...sources, s]);
           }}
         />

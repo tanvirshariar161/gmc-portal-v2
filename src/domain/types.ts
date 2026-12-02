@@ -626,6 +626,8 @@ export type PlatformConfig = {
   currentFilingYear: number;
   /** MM-DD in the year of assessment, e.g. "04-30" → YA 2027 return due 30 April 2027. */
   filingDeadlineMonthDay: string;
+  /** MM-DD in the year of assessment for corporate returns, e.g. "11-30" → YA 2027 corporate return due 30 November 2027. */
+  corporateFilingDeadlineMonthDay: string;
   /** Version 1 flow: a return with an estimated balance is paid through DK Bank first, then submitted. */
   payBeforeSubmit: boolean;
   currentPayrollPeriod: string;

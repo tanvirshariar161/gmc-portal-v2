@@ -93,7 +93,7 @@ function ClassSection({ regime, draft, base, onClasses }: { regime: TaxRegime; d
   const add = () =>
     onClasses([
       ...all,
-      { key: uniqueKey(regime === "INDIVIDUAL" ? "IND_CLASS" : "CORP_CLASS", all.map((c) => c.key)), label: "", description: "", regime, citizenship: "ANY", residency: "ANY", entityType: "ANY", rateBasis: "FLAT", flatRatePct: 0, incomeScope: "WORLDWIDE", lastIncomeYear: null, enabled: true }
+      { key: uniqueKey(regime === "INDIVIDUAL" ? "IND_CLASS" : "CORP_CLASS", all.map((c) => c.key)), label: regime === "INDIVIDUAL" ? "Seasonal workers" : "Start-up companies", description: "Demo class: change the label, conditions and rate.", regime, citizenship: "ANY", residency: "ANY", entityType: "ANY", rateBasis: "FLAT", flatRatePct: 0, incomeScope: "WORLDWIDE", lastIncomeYear: null, enabled: true }
     ]);
   const { title, description } = REGIME_TEXT[regime];
   const isNewClass = (c: TaxpayerClass) => !base.taxpayerClasses.some((b) => b.key === c.key);
@@ -207,7 +207,7 @@ function ItemCatalogue({ draft, base, onItems }: { draft: TaxRuleSet; base: TaxR
     const treatment = treatmentsFor(kind)[0]!.value;
     // New items go first so the card opens at the top of the list.
     onItems([
-      { key: uniqueKey(KEY_PREFIX[kind], all.map((x) => x.key)), label: "", description: "", kind, appliesTo: kind === "INCOME" ? "INDIVIDUAL" : "CORPORATE", treatment, ratePct: null, allowanceMethod: treatment === "CAPITAL_ALLOWANCE" ? "STRAIGHT_LINE" : null, origin: kind === "INCOME" ? "EITHER" : null, evidenceExamples: [], enabled: true },
+      { key: uniqueKey(KEY_PREFIX[kind], all.map((x) => x.key)), label: kind === "INCOME" ? "Royalty income" : "New item", description: "Demo item: change the label and treatment.", kind, appliesTo: kind === "INCOME" ? "INDIVIDUAL" : "CORPORATE", treatment, ratePct: null, allowanceMethod: treatment === "CAPITAL_ALLOWANCE" ? "STRAIGHT_LINE" : null, origin: kind === "INCOME" ? "EITHER" : null, evidenceExamples: [], enabled: true },
       ...all
     ]);
   };

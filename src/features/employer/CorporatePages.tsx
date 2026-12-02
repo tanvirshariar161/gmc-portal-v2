@@ -70,6 +70,14 @@ const STEPS = [
 ] as const;
 type StepKey = (typeof STEPS)[number]["key"];
 
+/** $3,000,000 revenue, $100,000 other income, $2,000,000 expenses and a $20,000 add-back: $1,120,000 chargeable. */
+const SAMPLE_FINANCIALS: CorporateFinancials = {
+  revenueMinor: 300_000_000,
+  otherIncomeMinor: 10_000_000,
+  expensesMinor: 200_000_000,
+  adjustments: [{ id: "adj-sample", label: "Entertainment expenses added back", amountMinor: 2_000_000 }]
+};
+
 export function CorporateWizardEntry({ year }: { year: number }) {
   const { db, company } = useCompany();
   const run = useRun();
@@ -77,7 +85,13 @@ export function CorporateWizardEntry({ year }: { year: number }) {
   const ok = Number.isInteger(year) && year >= 2025 && year <= db.config.currentFilingYear;
   const submittedId = existing?.submissionStatus === "SUBMITTED" ? existing.id : null;
   useEffect(() => {
-    if (ok && !existing) run((d, a) => ensureCorporateDraft(d, a, company.id, year));
+    if (ok && !existing)
+      run((d, a) => {
+        // Demo: a new return starts with sample figures and the declaration ticked; the documents attach themselves.
+        const r = ensureCorporateDraft(d, a, company.id, year);
+        saveCorporateDraft(d, a, r.id, { financials: SAMPLE_FINANCIALS, declarationAccepted: true });
+        return r;
+      });
     if (submittedId) navigate(`/company/corporate/return/${submittedId}`, { replace: true });
   }, [ok, existing, run, company.id, year, submittedId]);
   if (!ok) return <Forbidden message={`Corporate returns for ${year} can't be filed here.`} />;
@@ -143,7 +157,7 @@ function CorporateWizard({ db, ret }: { db: Db; ret: CorporateTaxReturn }) {
           <div className="grid gap-3">
             <div className="flex items-center justify-between gap-3">
               <h3 className="font-medium">Tax adjustments</h3>
-              <Button size="sm" variant="secondary" onClick={() => setF({ ...f, adjustments: [...f.adjustments, { id: `adj-${Date.now().toString(36)}`, label: "", amount: "" }] })}>
+              <Button size="sm" variant="secondary" onClick={() => setF({ ...f, adjustments: [...f.adjustments, { id: `adj-${Date.now().toString(36)}`, label: "Donations added back", amount: "5000" }] })}>
                 <Plus /> Add adjustment
               </Button>
             </div>

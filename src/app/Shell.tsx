@@ -1,3 +1,4 @@
+import { today } from "../services/clock";
 import {
   BarChart3,
   Bell,
@@ -168,7 +169,7 @@ function useBadges(): Record<NonNullable<NavItem["badge"]>, number> {
   const db = useDb();
   const { actor } = useSession();
   if (!actor || actor.role !== "ASSESSOR") return { followUps: 0, messages: 0 };
-  const t = new Date().toISOString().slice(0, 10);
+  const t = today();
   const followUps = db.infoRequests.filter((r) => (r.status === "RESPONDED" || (r.status === "OPEN" && r.dueDate < t)) && db.assessments.find((a) => a.id === r.assessmentId)?.assignedTo === actor.id).length;
   const messages = conversationsFor(db, actor).filter((c) => unreadIn(c, actor.id) > 0).length;
   return { followUps, messages };

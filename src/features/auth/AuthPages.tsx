@@ -121,8 +121,9 @@ function SignInV2({ form }: { form: ReactNode }) {
 function CredentialsForm({ onSecondStep }: { onSecondStep: (p: Pending) => void }) {
   const db = useDb();
   const { signIn } = useSession();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  // Demo: the first sample account is filled in; pick another under Sample accounts.
+  const [email, setEmail] = useState(() => db.users.find((u) => u.id === DEMO_ACCOUNTS[0].userId)?.email ?? "");
+  const [password, setPassword] = useState(SAMPLE_PASSWORD);
   const [error, setError] = useState<string>();
   const accounts = DEMO_ACCOUNTS.map((a) => ({ label: a.label as string, user: db.users.find((u) => u.id === a.userId) })).filter((a): a is { label: string; user: User } => !!a.user && a.user.status === "ACTIVE");
 
@@ -165,7 +166,7 @@ function CredentialsForm({ onSecondStep }: { onSecondStep: (p: Pending) => void 
           Register for a tax account
         </Link>
       </p>
-      <details className="border-t border-line-soft pt-4 text-sm">
+      <details open className="border-t border-line-soft pt-4 text-sm">
         <summary className="cursor-pointer font-medium">Sample accounts (password {SAMPLE_PASSWORD})</summary>
         <ul className="mt-3 grid gap-1.5">
           {accounts.map((a) => (
@@ -328,7 +329,12 @@ function OtpVerification({ destination, submitLabel, onVerified }: { destination
 
   useEffect(() => {
     setDelivered(false);
-    const t = window.setTimeout(() => setDelivered(true), SMS_DELIVERY_MS);
+    // Demo: the code fills itself in when the simulated SMS arrives.
+    const t = window.setTimeout(() => {
+      setDelivered(true);
+      setCode(challenge.code);
+      setError(undefined);
+    }, SMS_DELIVERY_MS);
     return () => window.clearTimeout(t);
   }, [challenge.reference]);
 
@@ -497,8 +503,9 @@ function ConfirmDetails({ rows, source, onConfirm, onRestart }: { rows: { label:
 
 /** Last step: the only thing the taxpayer chooses is a password. */
 function SetPassword({ signInId, onCreate, onBack }: { signInId: string; onCreate: (passwordHash: string) => void; onBack: () => void }) {
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
+  // Demo: the sample password is filled in.
+  const [password, setPassword] = useState(SAMPLE_PASSWORD);
+  const [confirm, setConfirm] = useState(SAMPLE_PASSWORD);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   async function submit(e: FormEvent) {
@@ -532,10 +539,10 @@ export function RegisterCitizen() {
   useDocumentTitle("Register · Citizen");
   const runPublic = useRunPublic();
   const { signIn } = useSession();
-  const [cid, setCid] = useState("");
-  // Demo: the sample record's date of birth is filled in, and follows any sample Citizenship ID typed.
+  // Demo: the sample record is filled in; the date of birth follows any sample Citizenship ID typed.
+  const [cid, setCid] = useState("10000000004");
   const [dob, setDob] = useState("1996-06-18");
-  const [mobile, setMobile] = useState("");
+  const [mobile, setMobile] = useState("+975 17 110 004");
   const [result, setResult] = useState<LookupResult<NdiRecord> | null>(null);
   const [verified, setVerified] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
@@ -615,11 +622,11 @@ export function RegisterForeign() {
   const runPublic = useRunPublic();
   const { signIn } = useSession();
   const [type, setType] = useState<"WORK_PERMIT" | "PASSPORT">("WORK_PERMIT");
-  const [identifier, setIdentifier] = useState("");
-  // Demo: filled in with the sample record's date of birth, swapped when the ID type changes, and following any sample ID typed.
-  const SAMPLE_DOB = { WORK_PERMIT: "1984-12-01", PASSPORT: "1993-03-25" } as const;
-  const [dob, setDob] = useState<string>(SAMPLE_DOB.WORK_PERMIT);
-  const [mobile, setMobile] = useState("");
+  // Demo: filled in with the sample record, swapped when the ID type changes; the date of birth follows any sample ID typed.
+  const SAMPLE = { WORK_PERMIT: { id: "WP-DEMO-2026-0003", dob: "1984-12-01", mobile: "+975 77 220 003" }, PASSPORT: { id: "DEMO-TH-5521", dob: "1993-03-25", mobile: "+975 77 220 004" } } as const;
+  const [identifier, setIdentifier] = useState<string>(SAMPLE.WORK_PERMIT.id);
+  const [dob, setDob] = useState<string>(SAMPLE.WORK_PERMIT.dob);
+  const [mobile, setMobile] = useState<string>(SAMPLE.WORK_PERMIT.mobile);
   const [result, setResult] = useState<LookupResult<ImmigrationRecord> | null>(null);
   const [verified, setVerified] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
@@ -646,7 +653,7 @@ export function RegisterForeign() {
             }}
           >
             <SimulatedNotice system="Immigration System" samples={<>work permit <strong>WP-DEMO-2026-0003</strong>, date of birth <strong>1 December 1984</strong>, mobile <strong>+975 77 220 003</strong>.</>} />
-            <RadioGroup legend="Identify with" name="idtype" value={type} onChange={(v) => { setType(v); if (dob === SAMPLE_DOB[type]) setDob(SAMPLE_DOB[v]); }} options={[{ value: "WORK_PERMIT", label: "Work permit" }, { value: "PASSPORT", label: "Passport" }]} />
+            <RadioGroup legend="Identify with" name="idtype" value={type} onChange={(v) => { setType(v); if (dob === SAMPLE[type].dob) setDob(SAMPLE[v].dob); if (identifier === SAMPLE[type].id) setIdentifier(SAMPLE[v].id); if (mobile === SAMPLE[type].mobile) setMobile(SAMPLE[v].mobile); }} options={[{ value: "WORK_PERMIT", label: "Work permit" }, { value: "PASSPORT", label: "Passport" }]} />
             <TextField label={type === "WORK_PERMIT" ? "Work permit number" : "Passport number"} required value={identifier} onChange={(e) => { const v = e.target.value.toUpperCase(); setIdentifier(v); const sample = sampleDateOfBirth(type, v); if (sample) setDob(sample); }} />
             <TextField label="Date of birth" type="date" required value={dob} onChange={(e) => setDob(e.target.value)} />
             <TextField label="Mobile number registered with Immigration" type="tel" autoComplete="tel" required value={mobile} onChange={(e) => setMobile(e.target.value)} hint="We send a one-time code to this number to check it's you." />
@@ -707,10 +714,11 @@ export function RegisterCompany() {
   const runPublic = useRunPublic();
   const { signIn } = useSession();
   const db = useDb();
-  const [uen, setUen] = useState("");
+  // Demo: the sample company and its representative are filled in.
+  const [uen, setUen] = useState("GMC-UEN-2026-0003");
   const [result, setResult] = useState<LookupResult<RegistryRecord> | null>(null);
   const [confirmed, setConfirmed] = useState(false);
-  const [rep, setRep] = useState({ name: "", designation: "", email: "", phone: "" });
+  const [rep, setRep] = useState({ name: "Tashi Namgay", designation: "Director", email: "director@drukdigital.demo.gmca.test", phone: "+975 17 110 005" });
   const [repDone, setRepDone] = useState(false);
   const step = !result || result.status !== "MATCH" ? "identify" : !confirmed ? "confirm" : repDone ? "verify" : "contact";
   const already = result?.status === "MATCH" && db.companies.some((c) => c.uen === result.record.uen && c.representatives.length > 0);

@@ -4,6 +4,7 @@ import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { getDb, ServiceError, subscribe, transact, type Actor } from "../domain/store";
 import type { Db, Role, User } from "../domain/types";
 import { setReportingCurrency } from "../lib/money";
+import { DEMO_DAY, nowIso, setDemoDay } from "../services/clock";
 import { cn } from "../lib/utils";
 
 // ---------- Router (history API, no dependency) ----------
@@ -101,6 +102,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   });
   const user = db.users.find((u) => u.id === userId && u.status === "ACTIVE") ?? null;
+  // Demo: the signed-in role sees the portal on its demo day (services/clock DEMO_DAY).
+  setDemoDay((user && DEMO_DAY[user.role]) ?? null);
   const signIn = useCallback((id: string) => {
     const u = getDb().users.find((x) => x.id === id);
     if (!u || u.status !== "ACTIVE") return;
@@ -109,9 +112,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch {
       /* session lasts until reload */
     }
+    setDemoDay(DEMO_DAY[u.role] ?? null);
     transact((d) => {
       const target = d.users.find((x) => x.id === id);
-      if (target) target.lastSignInAt = new Date().toISOString();
+      if (target) target.lastSignInAt = nowIso();
     });
     setUserId(id);
     navigate(HOME[u.role]);

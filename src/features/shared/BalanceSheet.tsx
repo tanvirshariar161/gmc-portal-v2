@@ -8,6 +8,12 @@ import { SelectField, TextField } from "../../shared/gmc/Form";
 import { DataTable } from "../../shared/gmc/Table";
 import { DocLink, RecordUpload } from "./ui";
 
+const SAMPLE_ROW: Record<BalanceSheetGroup, { description: string; valueMinor: number }> = {
+  ASSET: { description: "Flat in Gelephu town", valueMinor: 8_000_000 },
+  INVESTMENT: { description: "Fixed deposit, DK Bank", valueMinor: 1_000_000 },
+  LIABILITY: { description: "Home loan, DK Bank", valueMinor: 3_000_000 }
+};
+
 /** Assets, investments and liabilities on 31 December, in the reporting currency. Used by individual and corporate returns. */
 export function BalanceSheetEditor({
   db,
@@ -38,8 +44,10 @@ export function BalanceSheetEditor({
     const first = itemsFor(rules, regime, group)[0];
     if (!first) return;
     const id = `bs-${Date.now().toString(36)}`;
-    setValues({ ...values, [id]: "" });
-    setLines([...lines, { id, itemKey: first.key, description: "", valueMinor: 0, docIds: [] }]);
+    // Demo: a new row comes filled in; an investment's document attaches itself.
+    const sample = SAMPLE_ROW[group];
+    setValues({ ...values, [id]: minorToInput(sample.valueMinor) });
+    setLines([...lines, { id, itemKey: first.key, description: sample.description, valueMinor: sample.valueMinor, docIds: [] }]);
   };
   const t = totals(rules, lines);
 
@@ -114,6 +122,7 @@ export function BalanceSheetEditor({
                       related={related}
                       docIds={l.docIds}
                       multiple
+                      prefill
                       onChange={(ids) => onDocsChanged(lines.map((x) => (x.id === l.id ? { ...x, docIds: ids } : x)))}
                     />
                   ) : null}

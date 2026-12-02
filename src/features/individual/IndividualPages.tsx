@@ -1,3 +1,4 @@
+import { nowMs } from "../../services/clock";
 import { ArrowRight, CalendarClock, FileCheck2, FileText, History, MessageSquareWarning, Wallet } from "lucide-react";
 import { useState } from "react";
 import { Link, navigate, useActor, useDb, useDocumentTitle, useRun } from "../../app/core";
@@ -17,7 +18,7 @@ import { DataTable } from "../../shared/gmc/Table";
 import { openRequestsFor, ownerOf, paymentsFor } from "../shared/queries";
 import { GmcaUpdates } from "../shared/GmcaUpdates";
 import { Forbidden } from "../shared/TaxpayerShared";
-import { AssessmentBadge, CalcBreakdown, ConversionView, DocLink, KeyValue, MetricStrip, PageHeader, PaymentBadge, Section, SubmissionBadge, userName } from "../shared/ui";
+import { AssessmentBadge, CalcBreakdown, ConversionView, DocLink, KeyValue, MetricStrip, PageHeader, PaymentBadge, Section, SubmissionBadge, TodayDate, userName } from "../shared/ui";
 
 function useTaxpayer() {
   const db = useDb();
@@ -50,11 +51,11 @@ export function IndividualOverview() {
   const filed = current?.submissionStatus === "SUBMITTED";
   const ya = year + 1;
   const deadline = `${ya}-${db.config.filingDeadlineMonthDay}`;
-  const daysLeft = Math.ceil((Date.parse(`${deadline}T23:59:59`) - Date.now()) / 86_400_000);
+  const daysLeft = Math.ceil((Date.parse(`${deadline}T23:59:59`) - nowMs()) / 86_400_000);
 
   return (
     <>
-      <PageHeader title={`Hello, ${taxpayer.fullName.split(" ")[0]}`} lead={`${taxpayer.tin} · ${taxpayer.category === "CITIZEN" ? "Bhutanese citizen" : `Foreign national (${taxpayer.nationality})`}`} />
+      <PageHeader title={`Hello, ${taxpayer.fullName.split(" ")[0]}`} lead={`${taxpayer.tin} · ${taxpayer.category === "CITIZEN" ? "Bhutanese citizen" : `Foreign national (${taxpayer.nationality})`}`} actions={<TodayDate />} />
 
       <GmcaUpdates owner={owner} />
 
@@ -499,7 +500,8 @@ export function ProfilePage() {
   const { db, taxpayer } = useTaxpayer();
   const run = useRun();
   const [contact, setContact] = useState({ email: taxpayer.email, phone: taxpayer.phone, address: taxpayer.address });
-  const [correction, setCorrection] = useState("");
+  // Demo: a sample correction request is written, ready to send.
+  const [correction, setCorrection] = useState("My dzongkhag of residence is now Sarpang. Please update my record.");
   const v = taxpayer.verification;
   const employers = db.employees.filter((e) => e.taxpayerId === taxpayer.id);
   return (

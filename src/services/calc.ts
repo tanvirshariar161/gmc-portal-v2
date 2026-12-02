@@ -1,3 +1,4 @@
+import { nowIso } from "./clock";
 import { formatAmount, formatRate, roundHalfUp, type Minor } from "../lib/money";
 import type { Band, CalcLine, CalculationSnapshot, CompanyTaxIncentive, CorporateFinancials, Conversion, EmploymentIncomeLine, IncomeSource, ReliefClaim, ResidencyStatus, TaxpayerCategory, TaxpayerClass, TaxRuleSet } from "../domain/types";
 import { describeRate, resolveTaxpayerClass } from "./classification";
@@ -59,7 +60,7 @@ export type IndividualInput = {
   year: number;
 };
 
-export function calculateIndividual(input: IndividualInput, rules: TaxRuleSet, reportingCurrency: string, now = new Date().toISOString()): CalculationSnapshot {
+export function calculateIndividual(input: IndividualInput, rules: TaxRuleSet, reportingCurrency: string, now = nowIso()): CalculationSnapshot {
   const lines: CalcLine[] = [];
   const warnings: string[] = [];
   const assumptions = [DEMO_ASSUMPTION, RULE_SOURCES];
@@ -158,7 +159,7 @@ export function healthContribution(reportingMinor: Minor, rules: TaxRuleSet, cat
   return pct(reportingMinor, rules.healthRatePct);
 }
 
-export function summariseMonthly(lines: { reportingMinor: Minor | null; tdsMinor: Minor; healthMinor: Minor }[], rules: TaxRuleSet, reportingCurrency: string, now = new Date().toISOString()): CalculationSnapshot {
+export function summariseMonthly(lines: { reportingMinor: Minor | null; tdsMinor: Minor; healthMinor: Minor }[], rules: TaxRuleSet, reportingCurrency: string, now = nowIso()): CalculationSnapshot {
   const gross = lines.reduce((s, l) => s + (l.reportingMinor ?? 0), 0);
   const tds = lines.reduce((s, l) => s + l.tdsMinor, 0);
   const health = lines.reduce((s, l) => s + l.healthMinor, 0);
@@ -192,7 +193,7 @@ export function activeIncentive(incentives: CompanyTaxIncentive[], companyId: st
   return incentives.find((i) => i.companyId === companyId && i.status === "ACTIVE" && i.effectiveFrom <= yearEnd && i.effectiveTo >= yearStart);
 }
 
-export function calculateCorporate(f: CorporateFinancials, rules: TaxRuleSet, cls: TaxpayerClass, incentive: CompanyTaxIncentive | undefined, reportingCurrency: string, now = new Date().toISOString()): CalculationSnapshot {
+export function calculateCorporate(f: CorporateFinancials, rules: TaxRuleSet, cls: TaxpayerClass, incentive: CompanyTaxIncentive | undefined, reportingCurrency: string, now = nowIso()): CalculationSnapshot {
   const lines: CalcLine[] = [
     { key: "revenue", label: "Revenue", amountMinor: f.revenueMinor },
     { key: "other", label: "Other income", amountMinor: f.otherIncomeMinor },

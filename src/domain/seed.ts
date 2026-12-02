@@ -186,7 +186,7 @@ function base(): Db {
   ];
 
   return {
-    schemaVersion: 15,
+    schemaVersion: 16,
     seededAt: new Date().toISOString(),
     counters: {},
     users,
@@ -233,9 +233,11 @@ function base(): Db {
       ],
       informationRequestDays: 14,
       currentFilingYear: 2026,
+      // docs/open-decisions.md #8: individuals 30 April, corporate 30 November of the year of assessment.
       filingDeadlineMonthDay: "04-30",
+      corporateFilingDeadlineMonthDay: "11-30",
       payBeforeSubmit: true,
-      currentPayrollPeriod: "2026-11",
+      currentPayrollPeriod: "2027-07",
       integrations: { ndi: "SEEDED", immigration: "SEEDED", companyRegistry: "SEEDED", dkBank: "CHOOSE", pendingResolvesTo: "SUCCESS" }
     }
   };
@@ -362,8 +364,9 @@ function assess(d: Db, assessorId: string, assessmentId: string, steps: AssessSt
 export function buildSeed(): Db {
   const d = base();
 
-  // Employer monthly declarations: paid history, latest month left outstanding for the demo.
-  seedPayroll(d, "usr-pema", "co-gge", "2025-03", "2026-10", ["2026-10"]);
+  // Employer monthly declarations up to October 2026, all paid. The officer cases below date from November 2026;
+  // later payroll is declared after them so their returns only see the months filed by then.
+  seedPayroll(d, "usr-pema", "co-gge", "2025-03", "2026-10", []);
   seedPayroll(d, "usr-maya", "co-mvh", "2026-01", "2026-10", []);
 
   // Karma Dorji · FY2025: submitted, assessed, paid. The historical example with certificates.
@@ -381,13 +384,6 @@ export function buildSeed(): Db {
     const p = initiatePayment(d, a, karmaLiability.id);
     settlePayment(d, a, p.id, "SUCCESS");
   });
-
-  // Karma Dorji · FY2026: draft in progress (live demo continues from here). Employment alone ($50,000,
-  // TDS $2,500) leaves a $100 credit; the freelance income brings it to $600 to pay, so
-  // "Pay my tax" opens DK Bank.
-  fileIndividual(d, "usr-karma", 2026, "2026-11-20T15:20:00.000Z", [
-    { category: "BUSINESS", description: "Freelance site surveys", payer: "Various clients", amountMinor: k(10_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-10-31", classification: "TAXABLE", statementSource: "UPLOAD" }
-  ], [], false);
 
   // Anika Rao (foreign national): happy path. Nothing filed yet; her 2026 return is ready to start with the
   // employer's declarations filled in ($100,000 pay, $5,000 TDS), leaving $1,700 to pay through DK Bank.
@@ -519,8 +515,26 @@ export function buildSeed(): Db {
     withClock("2026-11-19T12:05:00.000Z", () => sendMessage(d, actorOf(d, "usr-sonam"), c.id, "Thank you. I can also send the medical board letter if that helps."));
   });
 
-  // Older notifications count as read so the demo inbox shows only recent activity.
-  for (const n of d.notifications) if (n.createdAt < "2026-11-01") n.readBy = ["*"];
+  // Payroll from November 2026 to June 2027. Companies use the portal on 3 August 2027 (services/clock DEMO_DAY):
+  // June is declared but still unpaid, and July is the month to declare.
+  seedPayroll(d, "usr-pema", "co-gge", "2026-11", "2027-06", ["2027-06"]);
+  seedPayroll(d, "usr-maya", "co-mvh", "2026-11", "2027-06", []);
+
+  // Karma Dorji · FY2026: draft in progress (live demo continues from here). Individuals use the portal on
+  // 3 April 2027, so the whole year's employer declarations are in: $60,000 pay, TDS $3,000. With the $10,000
+  // freelance income the tax is $4,000, leaving $1,000 to pay, so "Pay my tax" opens DK Bank.
+  fileIndividual(d, "usr-karma", 2026, "2027-03-28T15:20:00.000Z", [
+    { category: "BUSINESS", description: "Freelance site surveys", payer: "Various clients", amountMinor: k(10_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-12-31", classification: "TAXABLE", statementSource: "UPLOAD" }
+  ], [], false);
+
+  // Older notifications count as read so the demo inbox shows only recent activity: staff see November 2026
+  // onwards, companies their July 2027 payroll news.
+  const companyUsers = new Set(d.users.filter((u) => u.role === "EMPLOYER").map((u) => u.id));
+  for (const n of d.notifications) {
+    const r = n.recipient;
+    const forCompany = ("owner" in r && r.owner.kind === "COMPANY") || ("userId" in r && companyUsers.has(r.userId));
+    if (n.createdAt < (forCompany ? "2027-07-01" : "2026-11-01")) n.readBy = ["*"];
+  }
   for (const r of d.individualReturns) if (r.year < 2026) r.demoSeeded = true;
   for (const r of d.corporateReturns) r.demoSeeded = true;
   return d;

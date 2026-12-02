@@ -1,3 +1,4 @@
+import { nowMs } from "../../services/clock";
 import { ArrowRight, Building2, FileCheck2, Plus, Save, Search, UserPlus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, navigate, useActor, useDb, useDocumentTitle, useRun } from "../../app/core";
@@ -18,7 +19,7 @@ import { GmcaUpdates } from "../shared/GmcaUpdates";
 import { PayrollCsvImport } from "./PayrollCsvImport";
 import { Forbidden } from "../shared/TaxpayerShared";
 import { DkBankLogo } from "../../shared/gmc/DkBankLogo";
-import { AssessmentBadge, CalcBreakdown, ConversionView, CurrencySelect, DocLink, KeyValue, MetricStrip, PageHeader, PaymentBadge, RecordUpload, Section, SubmissionBadge, userName } from "../shared/ui";
+import { AssessmentBadge, CalcBreakdown, ConversionView, CurrencySelect, DocLink, KeyValue, MetricStrip, PageHeader, PaymentBadge, RecordUpload, Section, SubmissionBadge, TodayDate, userName } from "../shared/ui";
 
 export function useCompany() {
   const db = useDb();
@@ -52,15 +53,15 @@ export function EmployerOverview() {
   const corp = corpReturns.find((r) => r.year === year);
   const prevCorp = corpReturns.find((r) => r.year < year);
   const prevA = prevCorp?.assessmentId ? db.assessments.find((a) => a.id === prevCorp.assessmentId) : undefined;
-  const corpDeadline = `${year + 1}-${db.config.filingDeadlineMonthDay}`;
-  const corpDaysLeft = Math.ceil((Date.parse(`${corpDeadline}T23:59:59`) - Date.now()) / 86_400_000);
+  const corpDeadline = `${year + 1}-${db.config.corporateFilingDeadlineMonthDay}`;
+  const corpDaysLeft = Math.ceil((Date.parse(`${corpDeadline}T23:59:59`) - nowMs()) / 86_400_000);
   const corpRate = inc ? `${inc.ratePct}% approved incentive` : describeRate(classForCompany(ruleSetForYear(db.ruleSets, year), company.type, year));
   const requests = openRequestsFor(db, owner);
   const calc = (current ?? last)?.calculation;
 
   return (
     <>
-      <PageHeader title={company.name} lead={`${company.type === "SOLE_PROPRIETORSHIP" ? "Sole proprietorship" : "UEN"} ${company.uen} · ${company.sector}`} />
+      <PageHeader title={company.name} lead={`${company.type === "SOLE_PROPRIETORSHIP" ? "Sole proprietorship" : "UEN"} ${company.uen} · ${company.sector}`} actions={<TodayDate />} />
       <GmcaUpdates owner={owner} />
       <section className="grid border border-line bg-surface lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="grid content-between gap-6 p-6 sm:p-8">
@@ -281,13 +282,14 @@ export function EmployeesPage() {
   );
 }
 
-const blankEmployee = (currency: string): EmployeeInput => ({ fullName: "", category: "CITIZEN", identifierType: "CID", identifierValue: "", position: "", startDate: "", status: "ACTIVE", defaultCurrency: currency });
+/** Demo: a new employee comes filled in as a foreign new hire the simulated Immigration System knows. */
+const blankEmployee = (): EmployeeInput => ({ fullName: "Priya Sharma", category: "FOREIGN", identifierType: "WORK_PERMIT", identifierValue: "WP-DEMO-2027-0005", position: "Solar Engineer", startDate: "2027-07-01", status: "ACTIVE", defaultCurrency: "INR" });
 
 export function EmployeeEditor({ id }: { id?: string }) {
   const { db, company } = useCompany();
   const run = useRun();
   const existing = id ? db.employees.find((e) => e.id === id && e.companyId === company.id) : undefined;
-  const [form, setForm] = useState<EmployeeInput>(() => (existing ? { fullName: existing.fullName, category: existing.category, identifierType: existing.identifierType, identifierValue: existing.identifierValue, position: existing.position, startDate: existing.startDate, endDate: existing.endDate, status: existing.status, defaultCurrency: existing.defaultCurrency } : blankEmployee(db.config.reportingCurrency)));
+  const [form, setForm] = useState<EmployeeInput>(() => (existing ? { fullName: existing.fullName, category: existing.category, identifierType: existing.identifierType, identifierValue: existing.identifierValue, position: existing.position, startDate: existing.startDate, endDate: existing.endDate, status: existing.status, defaultCurrency: existing.defaultCurrency } : blankEmployee()));
   useDocumentTitle(existing ? existing.fullName : "Add employee");
   if (id && !existing) return <Forbidden />;
   const history = existing
@@ -475,7 +477,8 @@ function DeclarationEditor({ db, decl }: { db: Db; decl: EmployerMonthlyDeclarat
   const [lines, setLines] = useState(() => decl.lines.map((l) => ({ employeeId: l.employeeId, amount: minorToInput(l.amountMinor || null), currency: l.currency })));
   const [confirming, setConfirming] = useState(false);
   const [payWay, setPayWay] = useState<"AFTER" | "PAID">("AFTER");
-  const [bankRef, setBankRef] = useState("");
+  // Demo: the DK Bank reference is filled in; the receipt attaches itself.
+  const [bankRef, setBankRef] = useState("DKB-TXN-204118");
   const [evidenceIds, setEvidenceIds] = useState<string[]>([]);
   const dirty = lines.some((l) => {
     const o = decl.lines.find((x) => x.employeeId === l.employeeId)!;

@@ -1,3 +1,5 @@
+import { today } from "../services/clock";
+
 export function formatDate(iso: string | undefined | null, style: "short" | "long" = "long"): string {
   if (!iso) return "—";
   const d = new Date(iso.length === 10 ? `${iso}T00:00:00` : iso);
@@ -22,5 +24,5 @@ export function maskId(value: string): string {
 }
 
 export function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return today();
 }

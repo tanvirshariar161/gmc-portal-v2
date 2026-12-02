@@ -135,7 +135,8 @@ export function UsersPage() {
 /** Create user: a staff account with its role. Taxpayer and employer accounts come from registration. */
 function CreateUserModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const run = useRun();
-  const blank = { name: "", email: "", role: "ASSESSOR" as StaffRole, title: "" };
+  // Demo: a new tax officer is filled in.
+  const blank = { name: "Dorji Wangmo", email: "dorji.wangmo@gmca.demo.test", role: "ASSESSOR" as StaffRole, title: "Tax Officer" };
   const [form, setForm] = useState(blank);
   const close = () => {
     setForm(blank);
@@ -383,6 +384,7 @@ function OrganizationImportModal({ open, onClose }: { open: boolean; onClose: ()
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="secondary" size="sm" onClick={download}><Download /> Download template</Button>
+        <Button variant="secondary" size="sm" onClick={() => void onFile(new File([organizationTemplate()], "gmca-organizations-sample.csv", { type: "text/csv" }))}><FileSpreadsheet /> Use a sample file</Button>
         <label className="inline-flex cursor-pointer items-center gap-2 border border-line bg-surface px-3 py-1.5 text-sm font-medium hover:bg-sunk focus-within:outline focus-within:outline-2 focus-within:outline-primary">
           <FileSpreadsheet aria-hidden="true" className="size-4" /> Choose CSV file
           <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} />
@@ -502,7 +504,7 @@ export function TaxConfigPage() {
             );
           })}
           {!adding ? (
-            <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
+            <Button size="sm" variant="secondary" onClick={() => { setAdding(true); setYearInput(String(Math.min(MAX_RULE_YEAR, Math.max(...years) + 1))); }}>
               <Plus /> Add financial year
             </Button>
           ) : null}
@@ -573,7 +575,8 @@ function RuleWorkbookButton({ rules, focus, draft }: { rules: TaxRuleSet; focus:
 function RuleSetEditor({ db, base, sections, year = base.effectiveFromYear }: { db: Db; base: TaxRuleSet; sections: ("rates" | "reliefs" | "classification")[]; year?: number }) {
   const run = useRun();
   const [draft, setDraft] = useState<TaxRuleSet>(() => structuredClone(base));
-  const [reason, setReason] = useState("");
+  // Demo: a reason is filled in for publishing.
+  const [reason, setReason] = useState("Annual review of the rules agreed by GMCA.");
   const set = (patch: Partial<TaxRuleSet>) => setDraft({ ...draft, ...patch });
   const newYear = year !== base.effectiveFromYear;
   const changed = newYear || JSON.stringify(draft) !== JSON.stringify(base);
@@ -584,7 +587,7 @@ function RuleSetEditor({ db, base, sections, year = base.effectiveFromYear }: { 
         e.preventDefault();
         const { id: _i, version: _v, createdAt: _c, createdBy: _b, status: _s, ...changes } = draft;
         const forYear = newYear ? { effectiveFromYear: year, label: draft.label.replace(/\(\d{4}\)$/, `(${year})`) } : {};
-        if (run((d, a) => publishRuleSet(d, a, base.id, { ...changes, ...forYear }, reason), newYear ? `Rules for ${year} published` : "New rule set version published")) setReason("");
+        if (run((d, a) => publishRuleSet(d, a, base.id, { ...changes, ...forYear }, reason), newYear ? `Rules for ${year} published` : "New rule set version published")) setReason("Annual review of the rules agreed by GMCA.");
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -652,7 +655,7 @@ function ReliefEditor({ reliefs, onReliefs, currency }: { reliefs: ReliefRule[];
   const upd = (i: number, patch: Partial<ReliefRule>) => onReliefs(reliefs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   return (
     <>
-      <Section title="Reliefs and deductions" actions={<Button size="sm" variant="secondary" onClick={() => onReliefs([{ key: uniqueReliefKey(reliefs), label: "", description: "", capMinor: null, evidenceExamples: [], enabled: true }, ...reliefs])}><Plus /> Add relief</Button>}>
+      <Section title="Reliefs and deductions" actions={<Button size="sm" variant="secondary" onClick={() => onReliefs([{ key: uniqueReliefKey(reliefs), label: "Medical expenses", description: "Medical treatment for yourself or a dependant.", capMinor: null, evidenceExamples: [], enabled: true }, ...reliefs])}><Plus /> Add relief</Button>}>
         <div className="grid gap-4">
           {reliefs.map((r, i) => (
             <fieldset key={r.key} className={cn("grid gap-4 border bg-surface p-5 sm:grid-cols-2", r.enabled ? "border-line" : "border-dashed border-line opacity-80")}>
@@ -704,12 +707,13 @@ export function ClassificationPage() {
 
 function PlatformSettings({ db }: { db: Db }) {
   const run = useRun();
-  const [s, setS] = useState({ currentFilingYear: db.config.currentFilingYear, filingDeadlineMonthDay: db.config.filingDeadlineMonthDay, payBeforeSubmit: db.config.payBeforeSubmit, currentPayrollPeriod: db.config.currentPayrollPeriod, informationRequestDays: db.config.informationRequestDays, conversionDateRule: db.config.conversionDateRule });
+  const [s, setS] = useState({ currentFilingYear: db.config.currentFilingYear, filingDeadlineMonthDay: db.config.filingDeadlineMonthDay, corporateFilingDeadlineMonthDay: db.config.corporateFilingDeadlineMonthDay, payBeforeSubmit: db.config.payBeforeSubmit, currentPayrollPeriod: db.config.currentPayrollPeriod, informationRequestDays: db.config.informationRequestDays, conversionDateRule: db.config.conversionDateRule });
   return (
-    <Section title="Filing settings" description="The individual filing deadline is shown to taxpayers on their overview. Penalties for late filing are not configured.">
+    <Section title="Filing settings" description="Filing deadlines are shown to taxpayers and companies on their overview. Penalties for late filing are not configured.">
       <form className="grid max-w-3xl gap-4 border border-line bg-surface p-5 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); run((d, a) => setPlatformSetting(d, a, s), "Settings saved"); }}>
         <TextField label="Open individual filing year" type="number" value={String(s.currentFilingYear)} onChange={(e) => setS({ ...s, currentFilingYear: Number(e.target.value) })} />
         <TextField label="Return deadline in the year of assessment (MM-DD)" value={s.filingDeadlineMonthDay} onChange={(e) => setS({ ...s, filingDeadlineMonthDay: e.target.value })} hint={`YA ${s.currentFilingYear + 1} returns are due ${s.filingDeadlineMonthDay}-${s.currentFilingYear + 1}.`} />
+        <TextField label="Corporate return deadline in the year of assessment (MM-DD)" value={s.corporateFilingDeadlineMonthDay} onChange={(e) => setS({ ...s, corporateFilingDeadlineMonthDay: e.target.value })} hint={`YA ${s.currentFilingYear + 1} corporate returns are due ${s.corporateFilingDeadlineMonthDay}-${s.currentFilingYear + 1}.`} />
         <TextField label="Current payroll month" type="month" value={s.currentPayrollPeriod} onChange={(e) => setS({ ...s, currentPayrollPeriod: e.target.value })} />
         <TextField label="Default days to answer an information request" type="number" value={String(s.informationRequestDays)} onChange={(e) => setS({ ...s, informationRequestDays: Number(e.target.value) })} />
         <SelectField label="Currency conversion date" value={s.conversionDateRule} onChange={(e) => setS({ ...s, conversionDateRule: e.target.value as typeof s.conversionDateRule })}>
@@ -729,11 +733,14 @@ function PlatformSettings({ db }: { db: Db }) {
 
 // ---------- Incentives ----------
 
+const REVOKE_REASON = "Approval withdrawn by GMCA";
+
 export function IncentivesPage() {
   useDocumentTitle("Company incentives");
   const db = useDb();
   const run = useRun();
-  const [form, setForm] = useState({ companyId: db.companies[0]?.id ?? "", rate: "", effectiveFrom: "", effectiveTo: "", approvalReference: "", notes: "" });
+  // Demo: an incentive for a company that has none is filled in.
+  const [form, setForm] = useState(() => ({ companyId: (db.companies.find((c) => !db.incentives.some((i) => i.companyId === c.id && i.status === "ACTIVE")) ?? db.companies[0])?.id ?? "", rate: "10", effectiveFrom: "2027-01-01", effectiveTo: "2031-12-31", approvalReference: "GMCA-INC-DEMO-0002", notes: "Approved outside the platform." }));
   const [revoke, setRevoke] = useState<Record<string, string>>({});
   return (
     <>
@@ -757,8 +764,8 @@ export function IncentivesPage() {
               i.status === "ACTIVE" ? (
                 <div className="flex gap-2">
                   <label className="sr-only" htmlFor={`rv-${i.id}`}>Reason to revoke</label>
-                  <input id={`rv-${i.id}`} className="control h-8 w-40 text-sm" placeholder="Reason" value={revoke[i.id] ?? ""} onChange={(e) => setRevoke({ ...revoke, [i.id]: e.target.value })} />
-                  <Button size="sm" variant="danger" onClick={() => run((d, a) => revokeIncentive(d, a, i.id, revoke[i.id] ?? ""), "Incentive revoked")}>Revoke</Button>
+                  <input id={`rv-${i.id}`} className="control h-8 w-40 text-sm" placeholder="Reason" value={revoke[i.id] ?? REVOKE_REASON} onChange={(e) => setRevoke({ ...revoke, [i.id]: e.target.value })} />
+                  <Button size="sm" variant="danger" onClick={() => run((d, a) => revokeIncentive(d, a, i.id, revoke[i.id] ?? REVOKE_REASON), "Incentive revoked")}>Revoke</Button>
                 </div>
               ) : null
           }
@@ -793,8 +800,9 @@ export function CurrencyPage() {
   useDocumentTitle("Currency & rates");
   const db = useDb();
   const run = useRun();
-  const [newCur, setNewCur] = useState({ code: "", name: "" });
-  const [rate, setRate] = useState({ currency: db.config.currencies.find((c) => c.code !== db.config.reportingCurrency)?.code ?? "", rate: "", quote: "PER_REPORTING" as "PER_UNIT" | "PER_REPORTING", effectiveDate: today(), source: "Illustrative rate" });
+  // Demo: a currency and a rate are filled in (GMCA's TDS note uses US$1 = Nu 96.35).
+  const [newCur, setNewCur] = useState({ code: "JPY", name: "Japanese yen" });
+  const [rate, setRate] = useState({ currency: db.config.currencies.find((c) => c.code !== db.config.reportingCurrency)?.code ?? "", rate: "96.35", quote: "PER_REPORTING" as "PER_UNIT" | "PER_REPORTING", effectiveDate: today(), source: "GMCA TDS note" });
   const stored = rate.quote === "PER_UNIT" ? Number(rate.rate) : 1 / Number(rate.rate);
   const rates = [...db.config.exchangeRates].sort((a, b) => a.currency.localeCompare(b.currency) || b.effectiveDate.localeCompare(a.effectiveDate));
   return (

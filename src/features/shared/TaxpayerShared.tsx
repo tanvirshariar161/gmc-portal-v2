@@ -569,8 +569,8 @@ export function DocumentViewer({ id }: { id: string }) {
               <img src={doc.dataUrl} alt={doc.fileName} className="max-h-[70vh] w-auto border border-line" />
             )
           ) : (
-            <Alert tone="review" title={doc.demoSeeded ? "Seeded demo document" : "File content not kept in this browser"}>
-              {doc.demoSeeded ? "This record was created by the demo seed and has no file attached." : "Files over 400 KB keep their details only, so demo browser storage doesn't fill up. Production stores files in secure document storage."}
+            <Alert tone="review" title={doc.demoSeeded ? "Sample demo document" : "File content not kept in this browser"}>
+              {doc.demoSeeded ? "This is a sample file created for the demo, so there is no file content to show." : "Files over 400 KB keep their details only, so demo browser storage doesn't fill up. Production stores files in secure document storage."}
             </Alert>
           )}
         </div>
@@ -681,7 +681,8 @@ export function RequestPage({ id }: { id: string }) {
   const actor = useActor();
   const run = useRun();
   const req = db.infoRequests.find((r) => r.id === id);
-  const [message, setMessage] = useState("");
+  // Demo: the response is written and the requested documents attached, ready to send.
+  const [message, setMessage] = useState(() => (req ? `Please find attached ${req.requiredDocuments.length ? req.requiredDocuments.join(", ").replace(/^./, (c) => c.toLowerCase()) : "the documents you asked for"}. Let me know if you need anything else.` : ""));
   const [docIds, setDocIds] = useState<string[]>([]);
   useDocumentTitle(req ? `Request ${req.reference}` : "Request");
   if (!req || !canViewOwner(actor, req.owner)) return <Forbidden />;
@@ -716,7 +717,7 @@ export function RequestPage({ id }: { id: string }) {
             }}
           >
             <TextArea label="Your response" rows={5} value={message} onChange={(e) => setMessage(e.target.value)} />
-            <RecordUpload db={db} label="Supporting documents" category="INFO_RESPONSE" owner={req.owner} related={{ kind: "INFO_REQUEST", id: req.id }} docIds={docIds} onChange={setDocIds} multiple />
+            <RecordUpload db={db} label="Supporting documents" category="INFO_RESPONSE" owner={req.owner} related={{ kind: "INFO_REQUEST", id: req.id }} docIds={docIds} onChange={setDocIds} multiple prefill />
             <div>
               <Button type="submit">Send response</Button>
             </div>

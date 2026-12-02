@@ -48,8 +48,8 @@ describe("seed", () => {
     const karma25 = d.individualReturns.find((r) => r.taxpayerId === "tp-karma" && r.year === 2025)!;
     expect(karma25.ackDocId).toBeTruthy();
     expect(d.documents.some((x) => x.category === "PAYMENT_RECEIPT" && x.owner.id === "tp-karma")).toBe(true);
-    const october = d.monthlyDeclarations.find((x) => x.companyId === "co-gge" && x.period === "2026-10")!;
-    expect(liabilityStatus(d, d.liabilities.find((l) => l.id === october.liabilityId)!)).toBe("UNPAID");
+    const june = d.monthlyDeclarations.find((x) => x.companyId === "co-gge" && x.period === "2027-06")!;
+    expect(liabilityStatus(d, d.liabilities.find((l) => l.id === june.liabilityId)!)).toBe("UNPAID");
     // The foreign taxpayer starts clean: nothing filed, nothing owed.
     expect(d.individualReturns.filter((r) => r.taxpayerId === "tp-anika")).toEqual([]);
     expect(d.liabilities.filter((l) => l.owner.id === "tp-anika")).toEqual([]);
@@ -184,7 +184,7 @@ describe("individual return submission", () => {
     d.config.payBeforeSubmit = false;
     const karma = actor("usr-karma");
     const ret = ensureDraftReturn(d, karma, 2026);
-    expect(ret.employment[0]?.months).toBe(10);
+    expect(ret.employment[0]?.months).toBe(12);
     const src = { id: "s1", category: "RENTAL", description: "Rent", payer: "Tenant", amountMinor: toMinor(3000), currency: "SGD", periodFrom: "2026-01-01", periodTo: "2026-10-31", classification: "TAXABLE" as const, supportingDocIds: [] };
     saveDraft(d, karma, ret.id, { incomeSources: [src], declarationAccepted: true });
     expect(validateReturn(d, ret).map((i) => i.message).join(" ")).toMatch(/bank statement/);
@@ -328,8 +328,8 @@ describe("pay, then submit (version 1 flow)", () => {
 describe("payments", () => {
   it("only success reduces the balance; pending then recheck settles", () => {
     const pema = actor("usr-pema");
-    const october = d.monthlyDeclarations.find((x) => x.companyId === "co-gge" && x.period === "2026-10")!;
-    const l = d.liabilities.find((x) => x.id === october.liabilityId)!;
+    const june = d.monthlyDeclarations.find((x) => x.companyId === "co-gge" && x.period === "2027-06")!;
+    const l = d.liabilities.find((x) => x.id === june.liabilityId)!;
     const p1 = initiatePayment(d, pema, l.id);
     settlePayment(d, pema, p1.id, "FAILURE");
     expect(l.paidMinor).toBe(0);
@@ -347,7 +347,7 @@ describe("payments", () => {
 describe("employer declaration", () => {
   it("converts per-employee currency and creates a liability on submit", () => {
     const pema = actor("usr-pema");
-    const decl = ensureDeclaration(d, pema, "co-gge", "2026-11");
+    const decl = ensureDeclaration(d, pema, "co-gge", "2027-07");
     expect(decl.lines.find((l) => l.employeeId === "emp-jigme")).toBeUndefined();
     const anikaLine = decl.lines.find((l) => l.employeeId === "emp-anika")!;
     expect(anikaLine.currency).toBe("INR");
@@ -355,7 +355,7 @@ describe("employer declaration", () => {
     const karmaLine = decl.lines.find((l) => l.employeeId === "emp-karma")!;
     expect(karmaLine.conversion).toMatchObject({ currency: "EUR", rate: 1.2, reportingMinor: Math.round(karmaLine.amountMinor * 1.2) });
     submitDeclaration(d, pema, decl.id);
-    expect(decl.reference).toMatch(/^TDS-202611-/);
+    expect(decl.reference).toMatch(/^TDS-202707-/);
     expect(d.liabilities.find((l) => l.id === decl.liabilityId)?.amountMinor).toBe(decl.calculation!.balanceMinor);
   });
 });
@@ -384,7 +384,7 @@ describe("declaration by pay currency", () => {
 describe("paid in DK Bank before submitting", () => {
   it("needs a reference and a receipt, then records the month as paid", () => {
     const pema = actor("usr-pema");
-    const decl = ensureDeclaration(d, pema, "co-gge", "2026-11");
+    const decl = ensureDeclaration(d, pema, "co-gge", "2027-07");
     expect(() => submitDeclaration(d, pema, decl.id, { bankTransactionRef: "DKB-1", evidenceDocId: "nope" })).toThrow(/receipt/);
     const doc = uploadDocument(d, pema, { category: "PAYMENT_EVIDENCE", fileName: "receipt.pdf", mimeType: "application/pdf", sizeBytes: 1000, owner: { kind: "COMPANY", id: "co-gge" }, related: { kind: "MONTHLY_DECLARATION", id: decl.id } });
     expect(() => submitDeclaration(d, pema, decl.id, { bankTransactionRef: " ", evidenceDocId: doc.id })).toThrow(/reference/);
@@ -610,7 +610,7 @@ describe("foreign taxpayer happy path", () => {
     const anika = actor("usr-anika");
     const ret = ensureDraftReturn(d, anika, 2026);
     saveDraft(d, anika, ret.id, { declarationAccepted: true });
-    expect(ret.calculation!.balanceMinor).toBe(toMinor(1_700));
+    expect(ret.calculation!.balanceMinor).toBe(toMinor(2_900));
     settlePayment(d, anika, payAndSubmit(d, anika, ret.id).id, "SUCCESS");
     expect(ret.submissionStatus).toBe("SUBMITTED");
   });

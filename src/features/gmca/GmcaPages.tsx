@@ -114,7 +114,8 @@ export function OfficerTaxpayerDetail({ kind, id }: { kind: string; id: string }
   const run = useRun();
   const t = kind === "INDIVIDUAL" ? db.taxpayers.find((x) => x.id === id) : undefined;
   const [status, setStatus] = useState<ResidencyStatus>(t?.residencyStatus ?? "NOT_DETERMINED");
-  const [reason, setReason] = useState("");
+  // Demo: a basis is filled in.
+  const [reason, setReason] = useState("Days present in GMC during the year checked against the Immigration System.");
   const slot = t ? (
     <Section title="Tax residency" description="Recorded by GMCA. It decides whether the configured non-resident treatment applies. Nationality alone must not be used.">
       <form

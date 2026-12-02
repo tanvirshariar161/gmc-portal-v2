@@ -20,7 +20,8 @@ function author(db: Db, id: string, staffView: boolean) {
 export function ConversationThread({ db, conv, staffView, compact }: { db: Db; conv: Conversation; staffView: boolean; compact?: boolean }) {
   const actor = useActor();
   const run = useRun();
-  const [text, setText] = useState("");
+  // Demo: a reply is written, ready to send.
+  const [text, setText] = useState(() => (!staffView ? "Thank you. Please let me know if you need anything else from me." : conv.kind === "STAFF" ? "Thanks. Let me look into it and get back to you today." : "Thank you. I'll review this and let you know if anything else is needed."));
   const end = useRef<HTMLLIElement>(null);
   const unseen = conv.messages.some((m) => m.by !== actor.id && m.at > (conv.readAt[actor.id] ?? ""));
   useEffect(() => {

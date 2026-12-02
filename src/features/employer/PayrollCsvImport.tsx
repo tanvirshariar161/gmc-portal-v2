@@ -58,6 +58,12 @@ export function PayrollCsvImport({
     setResult({ ...r, file: file.name });
   };
 
+  // Demo: a file as an employer would save it from Excel, with everyone's pay up 10%, so the import can be tried without one.
+  const useSample = () => {
+    const raised = roster.map((r) => ({ ...r, amountMinor: Math.round((r.amountMinor * 1.1) / 100) * 100 }));
+    void choose(new File([payrollTemplate(raised)], "payroll-sample.csv", { type: "text/csv" }));
+  };
+
   const reset = () => {
     setResult(null);
     if (fileRef.current) fileRef.current.value = "";
@@ -85,6 +91,9 @@ export function PayrollCsvImport({
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="secondary" onClick={download}>
             <Download /> Download template
+          </Button>
+          <Button size="sm" variant="secondary" onClick={useSample}>
+            <FileSpreadsheet /> Use a sample file
           </Button>
           <label htmlFor={inputId} className="inline-flex h-8 cursor-pointer items-center gap-2 border border-primary bg-primary px-3 text-[13px] font-medium text-white hover:bg-primary-hover focus-within:shadow-[0_0_0_3px_var(--ring)] [&_svg]:size-4">
             <Upload aria-hidden="true" /> Upload CSV

@@ -279,7 +279,8 @@ function CheckRow({ db, a, item, editable, canAsk, onAsk }: { db: Db; a: Assessm
   const run = useRun();
   const [expanded, setExpanded] = useState(!item.done && editable);
   const [noting, setNoting] = useState(false);
-  const [note, setNote] = useState("");
+  // Demo: an issue note is filled in.
+  const [note, setNote] = useState("The document doesn't cover the whole year. The rest is needed.");
   const linked = db.infoRequests.filter((r) => r.assessmentId === a.id && r.checkKey === item.key);
   // A document nobody has looked at yet can't be waved through: mark each one first.
   const unreviewed = item.docIds.some((x) => (db.documents.find((d) => d.id === x)?.reviewStatus ?? "UPLOADED") === "UPLOADED");
@@ -450,8 +451,9 @@ function RequestsPanel({ db, a, mine, onAsk }: { db: Db; a: Assessment; mine: bo
 /** Written request for information (s.64), optionally about one checking-list item. */
 function RequestDialog({ db, a, item, onClose }: { db: Db; a: Assessment; item: CheckItem | null; onClose: () => void }) {
   const run = useRun();
-  const [message, setMessage] = useState(item?.record?.note ? `${item.record.note} Please send the documents below.` : "");
-  const [docs, setDocs] = useState("");
+  // Demo: the request is written and a document listed.
+  const [message, setMessage] = useState(item?.record?.note ? `${item.record.note} Please send the documents below.` : "Please send the documents below so I can finish checking your return.");
+  const [docs, setDocs] = useState("Bank statements for the full year");
   const [due, setDue] = useState(addDays(today(), db.config.informationRequestDays));
   return (
     <Modal
@@ -491,7 +493,12 @@ function AssessStep({ db, a, mine }: { db: Db; a: Assessment; mine: boolean }) {
   const f = assessmentFigures(db, a);
   const issues = checklistFor(db, a).filter((x) => x.issue);
   const [basis, setBasis] = useState<"AS_FILED" | "ADJUSTED">(a.adjustments.length || issues.length ? "ADJUSTED" : "AS_FILED");
-  const [adj, setAdj] = useState({ type: "ADD_INCOME", label: "", amount: "", reason: "" });
+  // Demo: an adjustment is filled in from the issue found while checking (Kezang: $2,000 rent not declared).
+  const sampleAdj = () => {
+    const note = issues[0]?.record?.note ?? "";
+    return { type: "ADD_INCOME", label: /rent/i.test(note) ? "Rental income not declared" : "Income not declared", amount: note.match(/\$([\d,]+) is missing/)?.[1]?.replace(/,/g, "") ?? "1000", reason: note || "Shown on the bank statement but not declared in the return." };
+  };
+  const [adj, setAdj] = useState(sampleAdj);
   const [summary, setSummary] = useState("");
   const [confirming, setConfirming] = useState(false);
   const editable = mine && a.status === "CHECKED";
@@ -736,7 +743,8 @@ function CaseNotes({ db, a, mine }: { db: Db; a: Assessment; mine: boolean }) {
   const actor = useActor();
   const run = useRun();
   const [adding, setAdding] = useState<"NOTE" | "TODO" | null>(null);
-  const [text, setText] = useState("");
+  // Demo: a case note is filled in.
+  const [text, setText] = useState("Checked the employer's TDS declarations against the return. They agree.");
   const todos = db.officerTasks.filter((t) => t.ownerId === actor.id && t.assessmentId === a.id);
   return (
     <div className="grid gap-5">
@@ -784,8 +792,9 @@ function CaseMessages({ db, a }: { db: Db; a: Assessment }) {
   const taxpayer = db.conversations.find((c) => c.kind === "TAXPAYER" && c.assessmentId === a.id);
   const colleagues = db.users.filter((u) => u.role === "ASSESSOR" && u.status === "ACTIVE" && u.id !== actor.id);
   const [to, setTo] = useState(colleagues[0]?.id ?? "");
-  const [staffText, setStaffText] = useState("");
-  const [tpText, setTpText] = useState("");
+  // Demo: both messages are filled in.
+  const [staffText, setStaffText] = useState("Could you take a look at this case? I'd value a second opinion before I assess it.");
+  const [tpText, setTpText] = useState("Thank you for your return. I'm checking it now and will let you know if anything else is needed.");
   const { name, reference } = caseLabel(db, a);
   return (
     <div className="grid gap-6">

@@ -1,3 +1,4 @@
+import { today } from "./clock";
 import type { Band, Db, TaxRuleSet } from "../domain/types";
 import { buildXlsx, ref, sheetRef, type CellValue, type Sheet } from "../lib/xlsx";
 import { CITIZENSHIP_LABEL, ENTITY_LABEL, findTaxpayerClass, RESIDENCY_LABEL } from "./classification";
@@ -219,7 +220,7 @@ export function buildRuleWorkbook(db: Db, rules: TaxRuleSet, focus: WorkbookFocu
   const readMe = new SheetBuilder(SHEETS.readMe, [110]);
   readMe.add(...title("GMCA rule impact workbook"));
   readMe.add(`Rules for financial year ${year}, version ${rules.version}${opts.draft ? " with unpublished changes from the portal" : ""}.`);
-  readMe.add(`Generated ${new Date().toISOString().slice(0, 10)} from the GMCA Tax System.`);
+  readMe.add(`Generated ${today()} from the GMCA Tax System.`);
   readMe.gap();
   readMe.add(...header("How to use it"));
   readMe.add("Yellow cells are inputs: the demo taxpayer's figures and the rules themselves (bands, rates, relief limits, exchange rates).");

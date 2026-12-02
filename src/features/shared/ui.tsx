@@ -1,5 +1,6 @@
+import { today } from "../../services/clock";
 import { FileText, FlaskConical, Paperclip, Trash2, Upload } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { Link, useRun } from "../../app/core";
 import type { Actor } from "../../domain/store";
@@ -31,6 +32,20 @@ export function PageHeader({ title, lead, actions, back }: { title: ReactNode; l
         {actions ? <div className="flex flex-wrap gap-3">{actions}</div> : null}
       </div>
     </header>
+  );
+}
+
+/** The day the signed-in person is using the portal (the demo day for taxpayer roles), shown beside an overview heading. */
+export function TodayDate() {
+  const day = today();
+  const label = new Date(`${day}T00:00:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  return (
+    <p className="grid gap-0.5 text-right">
+      <span className="text-xs uppercase tracking-[0.12em] text-muted">Today</span>
+      <time dateTime={day} className="font-serif text-lg leading-tight text-fg">
+        {label}
+      </time>
+    </p>
   );
 }
 
@@ -232,6 +247,19 @@ function readAsDataUrl(file: File): Promise<string> {
 }
 
 /**
+ * Demo: an empty upload that is required (or asks for `prefill`) attaches a sample file by itself, so every step can
+ * be walked through without picking files. One upload attaches at a time, so a parent that saves the document ids
+ * from its own state sees each attachment before the next; each upload attaches once while it is on screen, so a
+ * removed sample stays removed.
+ */
+const prefilledSlots = new Set<string>();
+let prefillBusy = false;
+
+function sampleFileName(category: DocumentCategory) {
+  return `${CATEGORY_LABEL[category].toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.pdf`;
+}
+
+/**
  * Upload linked to one specific record (an income source, a relief, a request…).
  * Validates type and size before anything is stored.
  */
@@ -246,7 +274,8 @@ export function RecordUpload({
   onChange,
   multiple = false,
   disabled,
-  required
+  required,
+  prefill = required
 }: {
   db: Db;
   label: string;
@@ -259,12 +288,34 @@ export function RecordUpload({
   multiple?: boolean;
   disabled?: boolean;
   required?: boolean;
+  /** Demo: attach a sample file when empty. Defaults to `required`. */
+  prefill?: boolean;
 }) {
   const run = useRun();
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
   const [error, setError] = useState<string | null>(null);
+  const [, retry] = useState(0);
   const docs = docIds.map((x) => db.documents.find((d) => d.id === x)).filter(Boolean) as TaxDocument[];
+  const slot = `${category}|${JSON.stringify(related)}|${label}|${id}`;
+
+  useEffect(() => {
+    if (!prefill || disabled || docs.length || prefilledSlots.has(slot)) return;
+    if (prefillBusy) {
+      const t = window.setTimeout(() => retry((n) => n + 1), 60);
+      return () => window.clearTimeout(t);
+    }
+    prefillBusy = true;
+    prefilledSlots.add(slot);
+    const doc = run((d, actor: Actor) => {
+      const created = uploadDocument(d, actor, { category, fileName: sampleFileName(category), mimeType: "application/pdf", sizeBytes: 184_000, owner, related });
+      created.demoSeeded = true;
+      return created;
+    });
+    if (doc) onChange(multiple ? [...docIds, doc.id] : [doc.id]);
+    // Released on a timer, not on cleanup: the attachment itself re-renders this upload straight away.
+    window.setTimeout(() => (prefillBusy = false), 30);
+  });
 
   async function pick(files: FileList | null) {
     if (!files?.length) return;

@@ -78,7 +78,8 @@ function ReturnWizard({ db, ret, stepKey }: { db: Db; ret: IndividualTaxReturn; 
   const [sources, setSources] = useState<IncomeSource[]>(ret.incomeSources);
   const [reliefs, setReliefs] = useState<ReliefClaim[]>(ret.reliefs);
   const [holdings, setHoldings] = useState<BalanceSheetLine[]>(ret.balanceSheet ?? []);
-  const [declared, setDeclared] = useState(ret.declarationAccepted);
+  // Demo: the declaration is ticked so the return can go straight through.
+  const [declared, setDeclared] = useState(ret.declarationAccepted || ret.submissionStatus === "DRAFT");
   const [showIssues, setShowIssues] = useState(false);
   const owner = { kind: "INDIVIDUAL" as const, id: ret.taxpayerId };
 
@@ -456,8 +457,10 @@ function ReliefsStep({ db, ret, rules, snapshot, reliefs, setReliefs, onDocsChan
                 onChange={(on) => {
                   if (on) {
                     const id = `${ret.id}-rel-${rule.key.toLowerCase()}`;
-                    setAmounts({ ...amounts, [id]: "" });
-                    setReliefs([...reliefs, { id, reliefKey: rule.key, declaredMinor: 0, note: "", docIds: [] }]);
+                    // Demo: claims the full allowance (or $1,000 where there is no cap), with a note; the evidence attaches itself.
+                    const declaredMinor = rule.capMinor ?? 100_000;
+                    setAmounts({ ...amounts, [id]: minorToInput(declaredMinor) });
+                    setReliefs([...reliefs, { id, reliefKey: rule.key, declaredMinor, note: `Evidence for ${rule.label.toLowerCase()} attached.`, docIds: [] }]);
                   } else onDocsChanged(reliefs.filter((c) => c.reliefKey !== rule.key));
                 }}
               >
