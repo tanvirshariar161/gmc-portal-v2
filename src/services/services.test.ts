@@ -21,6 +21,7 @@ import { corporateIssues, declarationByCurrency, ensureCorporateDraft, ensureDec
 import { ensureDraftReturn, payAndSubmit, returnScope, saveDraft, submitReturn, syncDkBankStatement, validateReturn } from "./individual";
 import { initiatePayment, liabilityStatus, recheckPayment, settlePayment } from "./payments";
 import { uploadDocument } from "./documents";
+import { withClock } from "./clock";
 
 let d: Db;
 const actor = (id: string): Actor => {
@@ -44,7 +45,7 @@ describe("money", () => {
 describe("seed", () => {
   it("builds the demo story", () => {
     expect(d.individualReturns.filter((r) => r.submissionStatus === "SUBMITTED").length).toBeGreaterThanOrEqual(4);
-    expect(d.assessments.map((a) => a.status)).toEqual(expect.arrayContaining(["NOT_ASSIGNED", "UNDER_REVIEW", "INFO_REQUIRED", "RESPONSE_RECEIVED", "COMPLETED"]));
+    expect(d.assessments.map((a) => a.status)).toEqual(expect.arrayContaining(["ASSIGNED", "UNDER_REVIEW", "INFO_REQUIRED", "COMPLETED"]));
     const karma25 = d.individualReturns.find((r) => r.taxpayerId === "tp-karma" && r.year === 2025)!;
     expect(karma25.ackDocId).toBeTruthy();
     expect(d.documents.some((x) => x.category === "PAYMENT_RECEIPT" && x.owner.id === "tp-karma")).toBe(true);
@@ -174,7 +175,7 @@ describe("permissions", () => {
     expect(() => assignToMe(d, actor("usr-ugyen"), lucas.id)).toThrow(/assigned to Kinley/);
   });
   it("stops an administrator assessing", () => {
-    const a = d.assessments.find((x) => x.status === "NOT_ASSIGNED")!;
+    const a = d.assessments.find((x) => x.status === "ASSIGNED")!;
     expect(() => assignToMe(d, actor("usr-admin"), a.id)).toThrow(/role/);
   });
 });
@@ -200,72 +201,67 @@ describe("individual return submission", () => {
 
   it("checks, asks, assesses with an income adjustment and issues the notice", () => {
     const ugyen = actor("usr-ugyen");
-    const tashiCase = d.assessments.find((a) => a.owner.id === "tp-tashi")!;
-    assignToMe(d, ugyen, tashiCase.id);
-    startReview(d, ugyen, tashiCase.id);
+    const kezangCase = d.assessments.find((a) => a.owner.id === "tp-kezang")!;
+    assignToMe(d, ugyen, kezangCase.id);
+    startReview(d, ugyen, kezangCase.id);
     // The platform ticks identity, completeness and the calculation; officer judgement items stay open.
-    const items = checklistFor(d, tashiCase);
+    const items = checklistFor(d, kezangCase);
     expect(items.find((x) => x.key === "identity")?.done).toBe(true);
     expect(items.find((x) => x.key === "calculation")?.done).toBe(true);
     expect(items.find((x) => x.key === "otherIncome")?.done).toBe(false);
-    expect(() => finishChecking(d, ugyen, tashiCase.id)).toThrow(/still to check/);
+    expect(() => finishChecking(d, ugyen, kezangCase.id)).toThrow(/still to check/);
     // Ask for something; checking can't finish until the answer is reviewed.
-    const req = requestInformation(d, ugyen, tashiCase.id, "Send invoices", ["Invoices"], undefined, "otherIncome");
+    const req = requestInformation(d, ugyen, kezangCase.id, "Send invoices", ["Invoices"], undefined, "otherIncome");
     expect(req.checkKey).toBe("otherIncome");
     sendReminder(d, ugyen, req.id, "2099-01-01");
     expect(req.reminders).toHaveLength(1);
     expect(req.dueDate).toBe("2099-01-01");
-    expect(() => finishChecking(d, ugyen, tashiCase.id)).toThrow(/still open/);
-    respondToRequest(d, actor("usr-tashi"), req.id, "Attached", []);
-    expect(tashiCase.status).toBe("RESPONSE_RECEIVED");
+    expect(() => finishChecking(d, ugyen, kezangCase.id)).toThrow(/still open/);
+    respondToRequest(d, actor("usr-kezang"), req.id, "Attached", []);
+    expect(kezangCase.status).toBe("RESPONSE_RECEIVED");
     closeRequest(d, ugyen, req.id);
-    expect(tashiCase.status).toBe("UNDER_REVIEW");
+    expect(kezangCase.status).toBe("UNDER_REVIEW");
     // Adjustments belong to the assessment, not the checking.
-    expect(() => addAdjustment(d, ugyen, tashiCase.id, "INCOME", "x", toMinor(1), "y")).toThrow(/Finish checking/);
-    for (const doc of d.documents.filter((x) => !x.generated && x.related.kind === "INDIVIDUAL_RETURN" && x.related.id === tashiCase.returnId)) setDocumentReview(d, ugyen, doc.id, "ACCEPTED");
-    recordCheck(d, ugyen, tashiCase.id, "otherIncome", "ISSUE", "Interest on the statement is not declared.");
-    recordCheck(d, ugyen, tashiCase.id, "reliefs", "OK", "");
-    finishChecking(d, ugyen, tashiCase.id);
-    expect(tashiCase.status).toBe("CHECKED");
-    expect(() => completeAssessment(d, ugyen, tashiCase.id, "ADJUSTED", "x")).toThrow(/at least one adjustment/);
-    // $30,000 income less a $1,000 relief is $29,000 chargeable: $950 tax, paid with the return.
-    // $10,000 more income makes $39,000: $1,000 + 7% of $9,000 = $1,630, so $680 is left to pay.
-    addAdjustment(d, ugyen, tashiCase.id, "INCOME", "Unreported interest", toMinor(10_000), "Found on bank statement");
-    const f = assessmentFigures(d, tashiCase);
-    expect(f.declared.taxMinor).toBe(toMinor(950));
-    expect(f.taxMinor).toBe(toMinor(1_630));
-    expect(f.balanceMinor).toBe(toMinor(680));
-    expect(() => completeAssessment(d, ugyen, tashiCase.id, "AS_FILED", "x")).toThrow(/Remove them/);
-    completeAssessment(d, ugyen, tashiCase.id, "ADJUSTED", "Assessed with one adjustment.");
-    expect(tashiCase.status).toBe("COMPLETED");
-    expect(tashiCase.noaDocId).toBeTruthy();
-    const l = d.liabilities.find((x) => x.sourceId === tashiCase.id)!;
-    expect(l.amountMinor).toBe(toMinor(680));
+    expect(() => addAdjustment(d, ugyen, kezangCase.id, "INCOME", "x", toMinor(1), "y")).toThrow(/Finish checking/);
+    for (const doc of d.documents.filter((x) => !x.generated && x.related.kind === "INDIVIDUAL_RETURN" && x.related.id === kezangCase.returnId)) setDocumentReview(d, ugyen, doc.id, "ACCEPTED");
+    recordCheck(d, ugyen, kezangCase.id, "otherIncome", "ISSUE", "Interest on the statement is not declared.");
+    finishChecking(d, ugyen, kezangCase.id);
+    expect(kezangCase.status).toBe("CHECKED");
+    expect(() => completeAssessment(d, ugyen, kezangCase.id, "ADJUSTED", "x")).toThrow(/at least one adjustment/);
+    // $30,000 income is $30,000 chargeable: $1,000 tax, paid with the return.
+    // $10,000 more income makes $40,000: $1,000 + 7% of $10,000 = $1,700, so $700 is left to pay.
+    addAdjustment(d, ugyen, kezangCase.id, "INCOME", "Unreported interest", toMinor(10_000), "Found on bank statement");
+    const f = assessmentFigures(d, kezangCase);
+    expect(f.declared.taxMinor).toBe(toMinor(1_000));
+    expect(f.taxMinor).toBe(toMinor(1_700));
+    expect(f.balanceMinor).toBe(toMinor(700));
+    expect(() => completeAssessment(d, ugyen, kezangCase.id, "AS_FILED", "x")).toThrow(/Remove them/);
+    completeAssessment(d, ugyen, kezangCase.id, "ADJUSTED", "Assessed with one adjustment.");
+    expect(kezangCase.status).toBe("COMPLETED");
+    expect(kezangCase.noaDocId).toBeTruthy();
+    const l = d.liabilities.find((x) => x.sourceId === kezangCase.id)!;
+    expect(l.amountMinor).toBe(toMinor(700));
     // One month to pay (s.85); 30 days to object for an individual (s.76(3)).
-    expect(l.dueDate).toBe(tashiCase.outcome!.paymentDueDate);
-    expect(tashiCase.outcome!.objectionDueDate > tashiCase.outcome!.at.slice(0, 10)).toBe(true);
+    expect(l.dueDate).toBe(kezangCase.outcome!.paymentDueDate);
+    expect(kezangCase.outcome!.objectionDueDate > kezangCase.outcome!.at.slice(0, 10)).toBe(true);
   });
 
-  it("puts late answers and responses at the top of the officer's work", () => {
+  it("gives the demo officer one clean case to check and assess", () => {
     const work = officerWork(d, "usr-ugyen");
-    const first = work.now.slice(0, 2).map((w) => w.name).sort();
-    expect(first).toEqual(["Chimi Dema", "Sonam Choden"]);
-    expect(work.now.find((w) => w.name === "Chimi Dema")).toMatchObject({ action: "Follow up", overdue: true });
-    expect(work.now.find((w) => w.name === "Sonam Choden")).toMatchObject({ action: "Review the response" });
-    // Tashi has no employer, so nobody owns the case yet: it is offered to pick up.
-    expect(work.now.find((w) => w.name === "Tashi Namgay")).toMatchObject({ action: "Pick up and check" });
+    expect(work.now.map((w) => w.name)).toEqual(["Kezang Choden"]);
+    expect(work.now[0]).toMatchObject({ action: "Start checking", overdue: false });
   });
 });
 
 describe("officer tools", () => {
   it("allows several requests on a case and tracks the case status across them", () => {
     const ugyen = actor("usr-ugyen");
-    const c = d.assessments.find((a) => a.owner.id === "tp-tashi")!;
+    const c = d.assessments.find((a) => a.owner.id === "tp-kezang")!;
     assignToMe(d, ugyen, c.id);
     const r1 = requestInformation(d, ugyen, c.id, "Send invoices", ["Invoices"]);
     const r2 = requestInformation(d, ugyen, c.id, "Send the school fee receipts", ["Receipts"]);
     expect(c.status).toBe("INFO_REQUIRED");
-    respondToRequest(d, actor("usr-tashi"), r1.id, "Attached", []);
+    respondToRequest(d, actor("usr-kezang"), r1.id, "Attached", []);
     expect(c.status).toBe("RESPONSE_RECEIVED");
     closeRequest(d, ugyen, r1.id);
     expect(c.status).toBe("INFO_REQUIRED");
@@ -300,6 +296,7 @@ describe("officer tools", () => {
     expect(conversationsFor(d, sonam).some((c) => c.id === staff.id)).toBe(false);
     expect(() => sendMessage(d, sonam, staff.id, "hi")).toThrow(/not found/);
     expect(unreadIn(staff, "usr-kinley")).toBe(1);
+    withClock("2026-11-19T08:00:00.000Z", () => startConversation(d, ugyen, { kind: "TAXPAYER", subject: "Your 2026 return", owner: { kind: "INDIVIDUAL", id: "tp-sonam" }, text: "I'm checking your return." }));
     const withTaxpayer = conversationsFor(d, sonam).find((c) => c.kind === "TAXPAYER")!;
     sendMessage(d, sonam, withTaxpayer.id, "Sending the letter now.");
     expect(unreadIn(withTaxpayer, "usr-ugyen")).toBeGreaterThan(0);

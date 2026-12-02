@@ -8,7 +8,7 @@ import { nowIso } from "../services/clock";
  * and audit entries. Replace this module with an API client to move to a server.
  */
 const KEY = "gmca-v3:db";
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 
 let db: Db | null = null;
 const listeners = new Set<() => void>();

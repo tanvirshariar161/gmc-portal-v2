@@ -493,7 +493,7 @@ function AssessStep({ db, a, mine }: { db: Db; a: Assessment; mine: boolean }) {
   const f = assessmentFigures(db, a);
   const issues = checklistFor(db, a).filter((x) => x.issue);
   const [basis, setBasis] = useState<"AS_FILED" | "ADJUSTED">(a.adjustments.length || issues.length ? "ADJUSTED" : "AS_FILED");
-  // Demo: an adjustment is filled in from the issue found while checking (Kezang: $2,000 rent not declared).
+  // Demo: an adjustment is filled in from the issue found while checking (for example "$2,000 is missing").
   const sampleAdj = () => {
     const note = issues[0]?.record?.note ?? "";
     return { type: "ADD_INCOME", label: /rent/i.test(note) ? "Rental income not declared" : "Income not declared", amount: note.match(/\$([\d,]+) is missing/)?.[1]?.replace(/,/g, "") ?? "1000", reason: note || "Shown on the bank statement but not declared in the return." };

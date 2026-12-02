@@ -4,11 +4,11 @@ import { withClock } from "../services/clock";
 import { uploadDocument } from "../services/documents";
 import { ensureDraftReturn, payAndSubmit, saveDraft, submitReturn } from "../services/individual";
 import { ensureCorporateDraft, ensureDeclaration, saveCorporateDraft, saveDeclarationLines, submitDeclaration, submitCorporate } from "../services/employer";
-import { addAdjustment, addNote, assignToMe, completeAssessment, finishChecking, recordCheck, requestInformation, respondToRequest, startReview } from "../services/assessment";
+import { addAdjustment, addNote, assignToMe, completeAssessment, finishChecking, recordCheck, requestInformation, startReview } from "../services/assessment";
 import { caseDocuments, checklistFor } from "../services/checklist";
 import { setDocumentReview } from "../services/documents";
 import { addPersonalNote, addTask, setTaskDone } from "../services/officerWork";
-import { sendMessage, startConversation } from "../services/chat";
+import { startConversation } from "../services/chat";
 import { initiatePayment, settlePayment } from "../services/payments";
 import { toMinor } from "../lib/money";
 import { setOrganizationOfficer } from "../services/assignments";
@@ -186,7 +186,7 @@ function base(): Db {
   ];
 
   return {
-    schemaVersion: 16,
+    schemaVersion: 17,
     seededAt: new Date().toISOString(),
     counters: {},
     users,
@@ -388,55 +388,43 @@ export function buildSeed(): Db {
   // Anika Rao (foreign national): happy path. Nothing filed yet; her 2026 return is ready to start with the
   // employer's declarations filled in ($100,000 pay, $5,000 TDS), leaving $1,700 to pay through DK Bank.
 
-  // Sonam Choden · FY2026: responded to a request.
+  // Sonam Choden · FY2026: checked and assessed as filed.
   const s26 = fileIndividual(d, "usr-sonam", 2026, "2026-11-05T08:30:00.000Z", [
     { category: "DIVIDEND", description: "Dividends from a Thimphu company", payer: "Listed company", amountMinor: k(3_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-09-30", classification: "TAXABLE" }
   ], [{ key: "DISABILITY", amount: 3_000, file: "disability-certificate.pdf" }]);
   assess(d, "usr-ugyen", s26.assessmentId!, [
     { at: "2026-11-06T08:00:00.000Z", to: "ASSIGNED" },
-    { at: "2026-11-07T08:00:00.000Z", to: "UNDER_REVIEW" },
-    { at: "2026-11-07T08:40:00.000Z", to: "ISSUE", check: "reliefs", note: "The disability certificate uploaded expired on 31 December 2025." },
-    { at: "2026-11-07T09:00:00.000Z", to: "INFO", check: "reliefs", info: ["The disability certificate you uploaded expired on 31 December 2025. Please upload the current certificate so the disability relief can be allowed.", ["Current disability certificate"]] }
+    { at: "2026-11-12T10:00:00.000Z", to: "COMPLETED" }
   ]);
-  withClock("2026-11-18T14:10:00.000Z", () => {
-    const actor = actorOf(d, "usr-sonam");
-    const req = d.infoRequests.find((r) => r.assessmentId === s26.assessmentId)!;
-    const doc = seededUpload(d, actor, "INFO_RESPONSE", "disability-certificate-renewed.pdf", { kind: "INFO_REQUEST", id: req.id }, req.owner);
-    respondToRequest(d, actor, req.id, "Attached is the renewed certificate issued in October 2026.", [doc.id]);
-  });
 
-  // Tashi Namgay · FY2026: waiting to be assigned.
-  fileIndividual(d, "usr-tashi", 2026, "2026-11-18T16:45:00.000Z", [
-    { category: "BUSINESS", description: "Software consultancy", payer: "Druk Digital Labs", amountMinor: k(30_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-10-31", classification: "TAXABLE" }
+  // Tashi Namgay · FY2026: $31,000 less a $1,000 relief gives $30,000 chargeable and $1,000 tax. Assessed as filed.
+  const t26 = fileIndividual(d, "usr-tashi", 2026, "2026-11-18T16:45:00.000Z", [
+    { category: "BUSINESS", description: "Software consultancy", payer: "Druk Digital Labs", amountMinor: k(31_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-10-31", classification: "TAXABLE" }
   ], [{ key: "CHILD_EDUCATION", amount: 1_000, file: "school-fee-receipts.pdf" }]);
+  assess(d, "usr-ugyen", t26.assessmentId!, [
+    { at: "2026-11-19T08:00:00.000Z", to: "ASSIGNED" },
+    { at: "2026-11-20T10:00:00.000Z", to: "COMPLETED" }
+  ]);
 
-  // Chimi Dema · FY2026: self-employed, no employer, so no organization officer. Ugyen picked it up and
-  // asked for the missing statements; the answer is overdue, so it shows as a follow-up. Income $41,000
-  // less a $1,000 relief gives $40,000 chargeable and $1,700 tax, paid with the return.
+  // Chimi Dema · FY2026: self-employed. $31,000 income less a $1,000 relief gives $30,000 chargeable and
+  // $1,000 tax, paid with the return. Assessed as filed.
   const c26 = fileIndividual(d, "usr-chimi", 2026, "2026-11-04T09:15:00.000Z", [
-    { category: "BUSINESS", description: "Handwoven textile exports", payer: "Overseas buyers", amountMinor: k(35_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-10-31", classification: "TAXABLE" },
+    { category: "BUSINESS", description: "Handwoven textile exports", payer: "Overseas buyers", amountMinor: k(25_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-10-31", classification: "TAXABLE" },
     { category: "RENTAL", description: "Shop rent, Gelephu town", payer: "Tenant", amountMinor: k(6_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-10-31", classification: "TAXABLE" }
   ], [{ key: "LIFE_INSURANCE", amount: 1_000, file: "life-insurance-premium-2026.pdf" }]);
   assess(d, "usr-ugyen", c26.assessmentId!, [
     { at: "2026-11-09T08:30:00.000Z", to: "ASSIGNED" },
-    { at: "2026-11-10T08:00:00.000Z", to: "UNDER_REVIEW" },
-    { at: "2026-11-10T08:30:00.000Z", to: "ISSUE", check: "otherIncome", note: "The export income statement covers January to June only; July to October is missing." },
-    { at: "2026-11-10T09:00:00.000Z", to: "INFO", check: "otherIncome", due: "2026-11-24", info: ["The bank statement for your textile export income covers January to June 2026 only. Please upload the statements for July to October 2026.", ["Bank statements, July to October 2026"]] }
+    { at: "2026-11-16T10:00:00.000Z", to: "COMPLETED" }
   ]);
 
-  // Kezang Choden · FY2026: checked and ready to assess. $27,000 guiding income and $3,000 rent make $30,000,
-  // so $1,000 tax, paid with the return. Ugyen noted the bank statement shows $5,000 rent for January to
-  // October; assessing the missing $2,000 brings the tax to $1,140, leaving $140 to pay.
+  // Kezang Choden · FY2026: the live demo case. Assigned to Ugyen, not started. $27,000 guiding income and
+  // $3,000 rent make $30,000 chargeable and $1,000 tax, paid with the return. Everything agrees, so the
+  // officer checks it, finishes checking and assesses it as filed.
   const z26 = fileIndividual(d, "usr-kezang", 2026, "2026-11-02T10:00:00.000Z", [
     { category: "BUSINESS", description: "Tour guiding", payer: "Tour operators", amountMinor: k(27_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-10-31", classification: "TAXABLE" },
-    { category: "RENTAL", description: "Flat rent, Gelephu ($500 a month)", payer: "Tenant", amountMinor: k(3_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-10-31", classification: "TAXABLE" }
+    { category: "RENTAL", description: "Flat rent, Gelephu", payer: "Tenant", amountMinor: k(3_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-10-31", classification: "TAXABLE" }
   ], []);
-  assess(d, "usr-ugyen", z26.assessmentId!, [
-    { at: "2026-11-03T08:00:00.000Z", to: "ASSIGNED" },
-    { at: "2026-11-03T08:30:00.000Z", to: "UNDER_REVIEW" },
-    { at: "2026-11-12T09:00:00.000Z", to: "ISSUE", check: "otherIncome", note: "The bank statement shows $500 rent every month from January to October ($5,000), but the return declares $3,000. $2,000 is missing." },
-    { at: "2026-11-12T09:30:00.000Z", to: "CHECKED" }
-  ]);
+  assess(d, "usr-ugyen", z26.assessmentId!, [{ at: "2026-11-03T08:00:00.000Z", to: "ASSIGNED" }]);
 
   // Lucas Tan · FY2026: non-resident (recorded by GMCA), assigned to another officer.
   const l26 = fileIndividual(d, "usr-lucas", 2026, "2026-11-08T11:00:00.000Z", [], []);
@@ -501,7 +489,6 @@ export function buildSeed(): Db {
   const ugyen = actorOf(d, "usr-ugyen");
   const kinley = actorOf(d, "usr-kinley");
   withClock("2026-11-20T09:00:00.000Z", () => {
-    addTask(d, ugyen, { title: "Phone Chimi Dema about the missing export statements", dueDate: "2026-11-27", assessmentId: c26.assessmentId });
     addTask(d, ugyen, { title: "Summarise Gelephu Green Energy's monthly TDS filings for the team meeting", dueDate: "2026-12-04" });
     addTask(d, ugyen, { title: "Read GMCA's note on relief evidence for 2026" });
     setTaskDone(d, ugyen, d.officerTasks.find((t) => t.title.startsWith("Read GMCA"))!.id, true);
@@ -509,10 +496,6 @@ export function buildSeed(): Db {
   });
   withClock("2026-11-21T10:30:00.000Z", () => {
     startConversation(d, kinley, { kind: "STAFF", subject: "Assets bought before incorporation", staffIds: ["usr-ugyen"], assessmentId: mvh.assessmentId, text: "Ugyen, Mindful Valley's fixed asset register lists kitchen equipment bought in 2024, before the company was incorporated. Have you seen this on one of your cases? How did you treat it?" });
-  });
-  withClock("2026-11-19T07:50:00.000Z", () => {
-    const c = startConversation(d, ugyen, { kind: "TAXPAYER", subject: "Your 2026 return", owner: { kind: "INDIVIDUAL", id: "tp-sonam" }, assessmentId: s26.assessmentId, text: "Thank you for sending the renewed certificate. I'm checking it now and will let you know if anything else is needed." });
-    withClock("2026-11-19T12:05:00.000Z", () => sendMessage(d, actorOf(d, "usr-sonam"), c.id, "Thank you. I can also send the medical board letter if that helps."));
   });
 
   // Payroll from November 2026 to June 2027. Companies use the portal on 3 August 2027 (services/clock DEMO_DAY):

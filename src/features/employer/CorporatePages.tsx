@@ -6,6 +6,7 @@ import { formatDate, formatDateTime, formatPeriod } from "../../lib/format";
 import { formatMoney, minorToInput, parseAmountInput } from "../../lib/money";
 import { activeIncentive, ruleSetForYear } from "../../services/calc";
 import { classForCompany, describeRate } from "../../services/classification";
+import { uploadDocument } from "../../services/documents";
 import { corporateIssues, ensureCorporateDraft, saveCorporateDraft, submitCorporate } from "../../services/employer";
 import { liabilityStatus, outstanding } from "../../services/payments";
 import { Button } from "../../shared/gmc/Button";
@@ -70,12 +71,12 @@ const STEPS = [
 ] as const;
 type StepKey = (typeof STEPS)[number]["key"];
 
-/** $3,000,000 revenue, $100,000 other income, $2,000,000 expenses and a $20,000 add-back: $1,120,000 chargeable. */
+/** Demo figures: $3,000,000 revenue, $100,000 other income, $2,200,000 expenses and a $100,000 add-back: $1,000,000 chargeable. */
 const SAMPLE_FINANCIALS: CorporateFinancials = {
   revenueMinor: 300_000_000,
   otherIncomeMinor: 10_000_000,
-  expensesMinor: 200_000_000,
-  adjustments: [{ id: "adj-sample", label: "Entertainment expenses added back", amountMinor: 2_000_000 }]
+  expensesMinor: 220_000_000,
+  adjustments: [{ id: "adj-sample", label: "Entertainment expenses added back", amountMinor: 10_000_000 }]
 };
 
 export function CorporateWizardEntry({ year }: { year: number }) {
@@ -87,9 +88,16 @@ export function CorporateWizardEntry({ year }: { year: number }) {
   useEffect(() => {
     if (ok && !existing)
       run((d, a) => {
-        // Demo: a new return starts with sample figures and the declaration ticked; the documents attach themselves.
+        // Demo: a new return starts with sample figures, one asset, one investment with its certificate attached,
+        // and the declaration ticked; the other documents attach themselves.
         const r = ensureCorporateDraft(d, a, company.id, year);
-        saveCorporateDraft(d, a, r.id, { financials: SAMPLE_FINANCIALS, declarationAccepted: true });
+        const certificate = uploadDocument(d, a, { category: "ASSET_EVIDENCE", fileName: `fixed-deposit-certificate-${year}.pdf`, mimeType: "application/pdf", sizeBytes: 184_000, owner: { kind: "COMPANY", id: company.id }, related: { kind: "CORPORATE_RETURN", id: r.id } });
+        certificate.demoSeeded = true;
+        const balanceSheet: BalanceSheetLine[] = [
+          { id: "bs-sample-asset", itemKey: "AST_PLANT", description: "Solar panels and inverters", valueMinor: 50_000_000, docIds: [] },
+          { id: "bs-sample-investment", itemKey: "AST_DEPOSITS", description: "Fixed deposit, DK Bank", valueMinor: 10_000_000, docIds: [certificate.id] }
+        ];
+        saveCorporateDraft(d, a, r.id, { financials: SAMPLE_FINANCIALS, balanceSheet, declarationAccepted: true });
         return r;
       });
     if (submittedId) navigate(`/company/corporate/return/${submittedId}`, { replace: true });
