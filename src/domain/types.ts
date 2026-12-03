@@ -29,7 +29,7 @@ export type User = {
 
 export type TaxpayerCategory = "CITIZEN" | "FOREIGN";
 export type IdentifierType = "CID" | "WORK_PERMIT" | "PASSPORT";
-/** Recorded by GMCA. Nationality alone never sets this. */
+/** Recorded by GMCA. Decides the rate for Bhutanese citizens; foreign nationals pay 0% to 2030 either way (Income Tax Act 2025, s.43). */
 export type ResidencyStatus = "NOT_DETERMINED" | "RESIDENT" | "NON_RESIDENT";
 
 export type Verification = {

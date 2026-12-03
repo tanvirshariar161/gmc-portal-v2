@@ -23,17 +23,17 @@ const SEED_AT = "2025-01-01T08:00:00.000Z";
 const k = (major: number) => toMinor(major);
 
 /**
- * Taxpayer classes. Order matters: the first enabled match applies. The seeded set keeps the
- * earlier behaviour (bands for everyone, 0% only once GMCA records non-residency). The
- * non-citizen class follows secondary sources on the Income Tax Act 2025 and stays off
- * until GMCA confirms it.
+ * Taxpayer classes. Order matters: the first enabled match applies. GMC Income Tax Act 2025:
+ * s.42 taxes Bhutanese citizens resident in GMC on the bands; s.43(1)(b) and (ba) tax Bhutanese
+ * citizens not resident in GMC, and every non-citizen (resident or not), at 0% on chargeable
+ * income derived on or before 31 December 2030. So foreign nationals pay no income tax and no TDS.
  */
 const cls = (c: Partial<TaxpayerClass> & Pick<TaxpayerClass, "key" | "label" | "description" | "regime" | "rateBasis">): TaxpayerClass => ({ citizenship: "ANY", residency: "ANY", entityType: "ANY", flatRatePct: null, incomeScope: "WORLDWIDE", lastIncomeYear: null, enabled: true, ...c });
 const DEMO_CLASSES: TaxpayerClass[] = [
-  cls({ key: "IND_NON_RESIDENT", label: "Non-resident individual", description: "Taxpayers GMCA has recorded as non-resident. Rate pending GMCA's residency rules.", regime: "INDIVIDUAL", residency: "NON_RESIDENT", rateBasis: "FLAT", flatRatePct: 0, incomeScope: "GMC_SOURCE" }),
-  cls({ key: "IND_NON_CITIZEN_2030", label: "Non-citizen (to 2030)", description: "Secondary sources report 0% for non-citizens of Bhutan on chargeable income derived on or before 31 December 2030. Not confirmed by GMCA, so it is switched off.", regime: "INDIVIDUAL", citizenship: "FOREIGN", rateBasis: "FLAT", flatRatePct: 0, incomeScope: "GMC_SOURCE", lastIncomeYear: 2030, enabled: false }),
+  cls({ key: "IND_NON_RESIDENT", label: "Non-resident individual", description: "Bhutanese citizens GMCA has recorded as not resident in GMC: 0% on income derived on or before 31 December 2030 (Income Tax Act 2025, s.43(1)(b)).", regime: "INDIVIDUAL", residency: "NON_RESIDENT", rateBasis: "FLAT", flatRatePct: 0, incomeScope: "GMC_SOURCE" }),
+  cls({ key: "IND_NON_CITIZEN_2030", label: "Non-citizen (to 2030)", description: "Foreign nationals, resident in GMC or not: 0% on chargeable income derived on or before 31 December 2030 (Income Tax Act 2025, s.43(1)(ba)). No TDS is withheld.", regime: "INDIVIDUAL", citizenship: "FOREIGN", rateBasis: "FLAT", flatRatePct: 0, incomeScope: "GMC_SOURCE", lastIncomeYear: 2030 }),
   cls({ key: "IND_RESIDENT", label: "Resident individual", description: "Taxpayers GMCA has recorded as resident. Sources describe residency as living or working in GMC for at least 183 days in the tax year.", regime: "INDIVIDUAL", residency: "RESIDENT", rateBasis: "INDIVIDUAL_BANDS" }),
-  cls({ key: "IND_STANDARD", label: "Individual, residency not determined", description: "Everyone not matched above. Nationality alone never changes the rate.", regime: "INDIVIDUAL", rateBasis: "INDIVIDUAL_BANDS" }),
+  cls({ key: "IND_STANDARD", label: "Individual, residency not determined", description: "Bhutanese citizens not matched above, taxed on the Income Tax Act bands (s.42).", regime: "INDIVIDUAL", rateBasis: "INDIVIDUAL_BANDS" }),
   cls({ key: "CORP_COMPANY", label: "Company", description: "Standard corporate rate. Approved incentives override it for their effective period.", regime: "CORPORATE", entityType: "COMPANY", rateBasis: "FLAT", flatRatePct: 15 }),
   cls({ key: "CORP_SOLE_PROP", label: "Sole proprietorship", description: "Taxed like a company. Many regimes tax sole proprietors at individual rates: switch to the Income Tax Act bands if GMCA confirms that.", regime: "CORPORATE", entityType: "SOLE_PROPRIETORSHIP", rateBasis: "FLAT", flatRatePct: 15 })
 ];
@@ -116,7 +116,8 @@ const DEMO_RULES = (id: string, version: string, year: number): TaxRuleSet => ({
     { fromMinor: k(25_000), toMinor: null, ratePct: 10 }
   ],
   healthRatePct: 1,
-  healthAppliesTo: "ALL",
+  // Foreign nationals pay nothing in GMC (user decision, 3 Dec 2026), so only citizens contribute.
+  healthAppliesTo: "CITIZENS",
   reliefs: [
     { key: "SPOUSE", label: "Spouse relief", description: "For a taxpayer supporting a spouse.", capMinor: k(2_000), evidenceExamples: ["Marriage certificate"], enabled: true },
     { key: "DISABILITY", label: "Disability relief", description: "For a taxpayer or dependant with a certified disability.", capMinor: k(3_000), evidenceExamples: ["Disability certificate from a recognised medical board"], enabled: true },
@@ -176,17 +177,17 @@ function base(): Db {
   const employees: Employee[] = [
     emp({ id: "emp-pema", companyId: "co-gge", fullName: "Pema Wangchuk", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000003", position: "Director", startDate: "2025-02-10", status: "ACTIVE", defaultCurrency: "USD" }),
     emp({ id: "emp-karma", companyId: "co-gge", fullName: "Karma Dorji", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000001", taxpayerId: "tp-karma", position: "Site Operations Lead", startDate: "2025-03-01", status: "ACTIVE", defaultCurrency: "USD" }),
-    emp({ id: "emp-anika", companyId: "co-gge", fullName: "Anika Rao", category: "FOREIGN", identifierType: "WORK_PERMIT", identifierValue: "WP-DEMO-2026-0001", taxpayerId: "tp-anika", position: "Senior Engineer", startDate: "2025-03-01", status: "ACTIVE", defaultCurrency: "INR" }),
+    emp({ id: "emp-anika", companyId: "co-gge", fullName: "Anika Rao", category: "FOREIGN", identifierType: "WORK_PERMIT", identifierValue: "WP-DEMO-2026-0001", taxpayerId: "tp-anika", position: "Senior Engineer", startDate: "2025-03-01", status: "ACTIVE", defaultCurrency: "BTN" }),
     emp({ id: "emp-sonam", companyId: "co-gge", fullName: "Sonam Choden", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000002", taxpayerId: "tp-sonam", position: "HR Officer", startDate: "2025-03-01", status: "ACTIVE", defaultCurrency: "USD" }),
-    emp({ id: "emp-lucas", companyId: "co-gge", fullName: "Lucas Tan", category: "FOREIGN", identifierType: "WORK_PERMIT", identifierValue: "WP-DEMO-2026-0002", taxpayerId: "tp-lucas", position: "Finance Manager", startDate: "2025-09-15", status: "ACTIVE", defaultCurrency: "SGD" }),
+    emp({ id: "emp-lucas", companyId: "co-gge", fullName: "Lucas Tan", category: "FOREIGN", identifierType: "WORK_PERMIT", identifierValue: "WP-DEMO-2026-0002", taxpayerId: "tp-lucas", position: "Finance Manager", startDate: "2025-09-15", status: "ACTIVE", defaultCurrency: "USD" }),
     emp({ id: "emp-jigme", companyId: "co-gge", fullName: "Jigme Tenzin", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000006", position: "Electrician", startDate: "2025-05-01", endDate: "2026-06-30", status: "LEFT", defaultCurrency: "USD", verified: false }),
     emp({ id: "emp-yeshi", companyId: "co-gge", fullName: "Yeshi Lhamo", category: "CITIZEN", identifierType: "CID", identifierValue: "10000000007", position: "Procurement Assistant", startDate: "2026-02-01", status: "ON_LEAVE", defaultCurrency: "USD", verified: false }),
-    emp({ id: "emp-maya", companyId: "co-mvh", fullName: "Maya Fischer", category: "FOREIGN", identifierType: "WORK_PERMIT", identifierValue: "WP-DEMO-2026-0003", position: "General Manager", startDate: "2026-01-10", status: "ACTIVE", defaultCurrency: "EUR" }),
-    emp({ id: "emp-niran", companyId: "co-mvh", fullName: "Niran Chaiyaporn", category: "FOREIGN", identifierType: "PASSPORT", identifierValue: "DEMO-TH-5521", position: "Chef de Cuisine", startDate: "2026-02-01", status: "ACTIVE", defaultCurrency: "THB" })
+    emp({ id: "emp-maya", companyId: "co-mvh", fullName: "Maya Fischer", category: "FOREIGN", identifierType: "WORK_PERMIT", identifierValue: "WP-DEMO-2026-0003", position: "General Manager", startDate: "2026-01-10", status: "ACTIVE", defaultCurrency: "USD" }),
+    emp({ id: "emp-niran", companyId: "co-mvh", fullName: "Niran Chaiyaporn", category: "FOREIGN", identifierType: "PASSPORT", identifierValue: "DEMO-TH-5521", position: "Chef de Cuisine", startDate: "2026-02-01", status: "ACTIVE", defaultCurrency: "BTN" })
   ];
 
   return {
-    schemaVersion: 17,
+    schemaVersion: 18,
     seededAt: new Date().toISOString(),
     counters: {},
     users,
@@ -218,18 +219,16 @@ function base(): Db {
       currencies: [
         { code: "USD", name: "US dollar", enabled: true },
         { code: "BTN", name: "Bhutanese ngultrum", enabled: true },
-        { code: "INR", name: "Indian rupee", enabled: true },
         { code: "SGD", name: "Singapore dollar", enabled: true },
-        { code: "THB", name: "Thai baht", enabled: true },
         { code: "EUR", name: "Euro", enabled: true },
         { code: "GBP", name: "Pound sterling", enabled: true },
         { code: "AUD", name: "Australian dollar", enabled: false }
       ],
       exchangeRates: [
-        // Round rates in US dollars per unit so every conversion is easy to follow: Nu 100 = $1, ₹100 = $1, S$1 = $0.75, ฿100 = $3, €1 = $1.20.
+        // Round rates in US dollars per unit so every conversion is easy to follow: Nu 100 = $1, S$1 = $0.75, €1 = $1.20.
         // GMCA's TDS note uses US$1 = Nu 96.35; administrators can add that rate under Currencies.
-        ...[["BTN", 0.01], ["INR", 0.01], ["SGD", 0.75], ["THB", 0.03], ["EUR", 1.2]].map(([c, r], i) => ({ id: `fx-25-${i}`, currency: c as string, rate: r as number, effectiveDate: "2025-01-01", source: "Illustrative rate", isDemo: true })),
-        ...[["BTN", 0.01], ["INR", 0.01], ["SGD", 0.75], ["THB", 0.03], ["EUR", 1.2], ["AUD", 0.6]].map(([c, r], i) => ({ id: `fx-26-${i}`, currency: c as string, rate: r as number, effectiveDate: "2026-01-01", source: "Illustrative rate", isDemo: true }))
+        ...[["BTN", 0.01], ["SGD", 0.75], ["EUR", 1.2]].map(([c, r], i) => ({ id: `fx-25-${i}`, currency: c as string, rate: r as number, effectiveDate: "2025-01-01", source: "Illustrative rate", isDemo: true })),
+        ...[["BTN", 0.01], ["SGD", 0.75], ["EUR", 1.2], ["AUD", 0.6]].map(([c, r], i) => ({ id: `fx-26-${i}`, currency: c as string, rate: r as number, effectiveDate: "2026-01-01", source: "Illustrative rate", isDemo: true }))
       ],
       informationRequestDays: 14,
       currentFilingYear: 2026,
@@ -253,13 +252,13 @@ const PAY: Record<string, [number, string]> = {
   // net pay and every monthly total come out round too (mostly the 5% TDS band; 1% health).
   "emp-pema": [20_000, "USD"],
   "emp-karma": [5_000, "USD"],
-  "emp-anika": [1_000_000, "INR"],
+  "emp-anika": [1_000_000, "BTN"],
   "emp-sonam": [5_000, "USD"],
-  "emp-lucas": [40_000, "SGD"],
+  "emp-lucas": [30_000, "USD"],
   "emp-jigme": [500, "USD"],
   "emp-yeshi": [10_000, "USD"],
-  "emp-maya": [5_000, "EUR"],
-  "emp-niran": [100_000, "THB"]
+  "emp-maya": [6_000, "USD"],
+  "emp-niran": [300_000, "BTN"]
 };
 
 function months(from: string, to: string) {
@@ -386,7 +385,8 @@ export function buildSeed(): Db {
   });
 
   // Anika Rao (foreign national): happy path. Nothing filed yet; her 2026 return is ready to start with the
-  // employer's declarations filled in ($100,000 pay, $5,000 TDS), leaving $1,700 to pay through DK Bank.
+  // employer's declarations filled in. Non-citizens are taxed at 0% (Income Tax Act 2025, s.43(1)(ba)) and no
+  // TDS is withheld, so she files with nothing to pay.
 
   // Sonam Choden · FY2026: checked and assessed as filed.
   const s26 = fileIndividual(d, "usr-sonam", 2026, "2026-11-05T08:30:00.000Z", [
@@ -506,9 +506,25 @@ export function buildSeed(): Db {
   // Karma Dorji · FY2026: draft in progress (live demo continues from here). Individuals use the portal on
   // 3 April 2027, so the whole year's employer declarations are in: $60,000 pay, TDS $3,000. With the $10,000
   // freelance income the tax is $4,000, leaving $1,000 to pay, so "Pay my tax" opens DK Bank.
-  fileIndividual(d, "usr-karma", 2026, "2027-03-28T15:20:00.000Z", [
+  // Assets and liabilities come filled in, each with its document already uploaded.
+  const k26 = fileIndividual(d, "usr-karma", 2026, "2027-03-28T15:20:00.000Z", [
     { category: "BUSINESS", description: "Freelance site surveys", payer: "Various clients", amountMinor: k(10_000), currency: "USD", periodFrom: "2026-01-01", periodTo: "2026-12-31", classification: "TAXABLE", statementSource: "UPLOAD" }
   ], [], false);
+  withClock("2027-03-28T15:30:00.000Z", () => {
+    const karma = actorOf(d, "usr-karma");
+    const owner = { kind: "INDIVIDUAL" as const, id: "tp-karma" };
+    const related = { kind: "INDIVIDUAL_RETURN" as const, id: k26.id };
+    const deed = seededUpload(d, karma, "ASSET_EVIDENCE", "flat-title-deed-gelephu.pdf", related, owner);
+    const fd = seededUpload(d, karma, "ASSET_EVIDENCE", "dk-bank-fixed-deposit-certificate-2026.pdf", related, owner);
+    const loan = seededUpload(d, karma, "ASSET_EVIDENCE", "dk-bank-home-loan-statement-2026.pdf", related, owner);
+    saveDraft(d, karma, k26.id, {
+      balanceSheet: [
+        { id: "bs-karma-1", itemKey: "AST_PROPERTY", description: "Flat in Gelephu town", valueMinor: k(80_000), docIds: [deed.id] },
+        { id: "bs-karma-2", itemKey: "AST_DEPOSITS", description: "Fixed deposit, DK Bank", valueMinor: k(10_000), docIds: [fd.id] },
+        { id: "bs-karma-3", itemKey: "LIA_HOME_LOAN", description: "Home loan, DK Bank", valueMinor: k(30_000), docIds: [loan.id] }
+      ]
+    });
+  });
 
   // Older notifications count as read so the demo inbox shows only recent activity: staff see November 2026
   // onwards, companies their July 2027 payroll news.

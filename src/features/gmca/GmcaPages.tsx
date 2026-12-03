@@ -117,7 +117,7 @@ export function OfficerTaxpayerDetail({ kind, id }: { kind: string; id: string }
   // Demo: a basis is filled in.
   const [reason, setReason] = useState("Days present in GMC during the year checked against the Immigration System.");
   const slot = t ? (
-    <Section title="Tax residency" description="Recorded by GMCA. It decides whether the configured non-resident treatment applies. Nationality alone must not be used.">
+    <Section title="Tax residency" description="Recorded by GMCA. For Bhutanese citizens it decides between the bands (resident) and 0% (not resident). Foreign nationals pay 0% until 31 December 2030 whatever their residency (Income Tax Act 2025, s.43).">
       <form
         className="grid max-w-2xl gap-4 border border-line bg-surface p-5"
         onSubmit={(e) => {

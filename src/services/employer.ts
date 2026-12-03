@@ -5,7 +5,7 @@ import { balanceSheetIssues, checkBalanceSheet } from "./balanceSheet";
 import { activeIncentive, calculateCorporate, healthContribution, monthlyTds, ruleSetForYear, summariseMonthly } from "./calc";
 import { classForCompany, classForTaxpayer } from "./classification";
 import { nowIso, today } from "./clock";
-import { convert, conversionDateFor } from "./currency";
+import { convert, conversionDateFor, payrollCurrencies } from "./currency";
 import { generateDocument } from "./documents";
 import { providers } from "./integrations";
 import { logIntegration } from "./registration";
@@ -41,6 +41,7 @@ function validateEmployee(d: Db, input: EmployeeInput, companyId: string, except
   if (!input.startDate) throw new ServiceError("Enter the employment start date.");
   if (input.endDate && input.endDate < input.startDate) throw new ServiceError("The end date is before the start date.");
   if (input.status === "LEFT" && !input.endDate) throw new ServiceError("Add the date the employee left.");
+  if (!payrollCurrencies(d.config).some((c) => c.code === input.defaultCurrency)) throw new ServiceError(`Pay employees in ${payrollCurrencies(d.config).map((c) => c.code).join(" or ")}.`);
   const dup = d.employees.find((e) => e.companyId === companyId && e.id !== exceptId && e.identifierValue.toUpperCase() === input.identifierValue.trim().toUpperCase());
   if (dup) throw new ServiceError(`${dup.fullName} already uses this identifier.`, "CONFLICT");
 }
@@ -155,11 +156,11 @@ export function saveDeclarationLines(d: Db, actor: Actor, declId: string, lines:
   if (!decl) throw new ServiceError("Declaration not found.", "NOT_FOUND");
   requireCompany(actor, decl.companyId);
   if (decl.submissionStatus !== "DRAFT") throw new ServiceError("This declaration has been submitted and is locked.", "CONFLICT");
-  const enabled = new Set(d.config.currencies.filter((c) => c.enabled).map((c) => c.code));
+  const allowed = new Set(payrollCurrencies(d.config).map((c) => c.code));
   for (const input of lines) {
     const line = decl.lines.find((l) => l.employeeId === input.employeeId);
     if (!line) continue;
-    if (!enabled.has(input.currency)) throw new ServiceError(`${input.currency} is not an available currency.`);
+    if (!allowed.has(input.currency)) throw new ServiceError(`Remuneration is paid in ${[...allowed].join(" or ")}, not ${input.currency}.`);
     if (!Number.isInteger(input.amountMinor) || input.amountMinor < 0) throw new ServiceError(`Enter a valid amount for ${line.employeeName}.`);
     line.amountMinor = input.amountMinor;
     line.currency = input.currency;

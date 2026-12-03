@@ -17,6 +17,7 @@ import { DataTable } from "../../shared/gmc/Table";
 import { openRequestsFor } from "../shared/queries";
 import { GmcaUpdates } from "../shared/GmcaUpdates";
 import { PayrollCsvImport } from "./PayrollCsvImport";
+import { PAYROLL_CURRENCY_CODES, payrollCurrencies } from "../../services/currency";
 import { Forbidden } from "../shared/TaxpayerShared";
 import { DkBankLogo } from "../../shared/gmc/DkBankLogo";
 import { AssessmentBadge, CalcBreakdown, ConversionView, CurrencySelect, DocLink, KeyValue, MetricStrip, PageHeader, PaymentBadge, RecordUpload, Section, SubmissionBadge, TodayDate, userName } from "../shared/ui";
@@ -283,7 +284,7 @@ export function EmployeesPage() {
 }
 
 /** Demo: a new employee comes filled in as a foreign new hire the simulated Immigration System knows. */
-const blankEmployee = (): EmployeeInput => ({ fullName: "Priya Sharma", category: "FOREIGN", identifierType: "WORK_PERMIT", identifierValue: "WP-DEMO-2027-0005", position: "Solar Engineer", startDate: "2027-07-01", status: "ACTIVE", defaultCurrency: "INR" });
+const blankEmployee = (): EmployeeInput => ({ fullName: "Priya Sharma", category: "FOREIGN", identifierType: "WORK_PERMIT", identifierValue: "WP-DEMO-2027-0005", position: "Solar Engineer", startDate: "2027-07-01", status: "ACTIVE", defaultCurrency: "USD" });
 
 export function EmployeeEditor({ id }: { id?: string }) {
   const { db, company } = useCompany();
@@ -341,7 +342,7 @@ export function EmployeeEditor({ id }: { id?: string }) {
           ) : null}
           <TextField label={form.identifierType === "CID" ? "Citizenship ID" : form.identifierType === "WORK_PERMIT" ? "Work permit number" : "Passport number"} required value={form.identifierValue} onChange={(e) => set({ identifierValue: form.identifierType === "CID" ? e.target.value.replace(/\D/g, "").slice(0, 11) : e.target.value.toUpperCase() })} hint={form.category === "FOREIGN" ? "For example WP-DEMO-2026-0003 or DEMO-TH-5521" : "11 digits"} />
           <TextField label="Position" value={form.position} onChange={(e) => set({ position: e.target.value })} />
-          <CurrencySelect db={db} label="Usual pay currency" value={form.defaultCurrency} onChange={(c) => set({ defaultCurrency: c })} />
+          <CurrencySelect db={db} label="Usual pay currency" codes={PAYROLL_CURRENCY_CODES} value={form.defaultCurrency} onChange={(c) => set({ defaultCurrency: c })} />
           <TextField label="Start date" type="date" required value={form.startDate} onChange={(e) => set({ startDate: e.target.value })} />
           <SelectField label="Employment status" value={form.status} onChange={(e) => set({ status: e.target.value as Employee["status"] })}>
             <option value="ACTIVE">Active</option>
@@ -536,7 +537,7 @@ function DeclarationEditor({ db, decl }: { db: Db; decl: EmployerMonthlyDeclarat
           {evidenceDoc ? <> · <DocLink doc={evidenceDoc}>{evidenceDoc.fileName}</DocLink></> : null}. GMCA checks the receipt against DK Bank.
         </Alert>
       ) : null}
-      {!locked ? <PayrollCsvImport roster={roster} currencies={db.config.currencies.filter((c) => c.enabled).map((c) => c.code)} fileName={`payroll-${decl.period}.csv`} formatAmount={formatAmount} onApply={importCsv} /> : null}
+      {!locked ? <PayrollCsvImport roster={roster} currencies={payrollCurrencies(db.config).map((c) => c.code)} fileName={`payroll-${decl.period}.csv`} formatAmount={formatAmount} onApply={importCsv} /> : null}
       <DataTable
         caption="Employee remuneration"
         rows={decl.lines}
@@ -557,7 +558,7 @@ function DeclarationEditor({ db, decl }: { db: Db; decl: EmployerMonthlyDeclarat
                   <input id={`amt-${x.employeeId}`} inputMode="decimal" aria-invalid={bad || undefined} className="control h-9 w-32 text-right num" value={row.amount} onChange={(e) => setLines(lines.map((y) => (y.employeeId === x.employeeId ? { ...y, amount: e.target.value } : y)))} />
                   <label className="sr-only" htmlFor={`cur-${x.employeeId}`}>Currency for {x.employeeName}</label>
                   <select id={`cur-${x.employeeId}`} className="control h-9 w-24" value={row.currency} onChange={(e) => setLines(lines.map((y) => (y.employeeId === x.employeeId ? { ...y, currency: e.target.value } : y)))}>
-                    {db.config.currencies.filter((c) => c.enabled || c.code === row.currency).map((c) => (
+                    {[...payrollCurrencies(db.config), ...db.config.currencies.filter((c) => c.code === row.currency && !PAYROLL_CURRENCY_CODES.includes(c.code))].map((c) => (
                       <option key={c.code} value={c.code}>{c.code}</option>
                     ))}
                   </select>

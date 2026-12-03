@@ -30,7 +30,7 @@ const DEMO = {
   expenses: 1_600_000,
   addBack: 20_000,
   foreignPay: 1_000_000,
-  foreignCurrency: "INR"
+  foreignCurrency: "BTN"
 };
 
 const major = (minor: number) => minor / 100;

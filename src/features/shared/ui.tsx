@@ -159,7 +159,7 @@ export function ConversionView({ conversion, compact }: { conversion?: Conversio
   );
 }
 
-export function CurrencySelect({ db, value, onChange, id, label = "Currency", className }: { db: Db; value: string; onChange: (c: string) => void; id?: string; label?: string; className?: string }) {
+export function CurrencySelect({ db, value, onChange, id, label = "Currency", className, codes }: { db: Db; value: string; onChange: (c: string) => void; id?: string; label?: string; className?: string; /** Limits the choice, e.g. to payroll currencies. */ codes?: string[] }) {
   const auto = useId();
   const fid = id ?? auto;
   const hasRate = (code: string) => code === db.config.reportingCurrency || db.config.exchangeRates.some((r) => r.currency === code);
@@ -170,7 +170,7 @@ export function CurrencySelect({ db, value, onChange, id, label = "Currency", cl
       </label>
       <select id={fid} className="control" value={value} onChange={(e) => onChange(e.target.value)}>
         {db.config.currencies
-          .filter((c) => c.enabled || c.code === value)
+          .filter((c) => (c.enabled && (!codes || codes.includes(c.code))) || c.code === value)
           .map((c) => (
             <option key={c.code} value={c.code}>
               {c.code} · {c.name}

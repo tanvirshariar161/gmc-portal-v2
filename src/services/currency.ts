@@ -42,3 +42,10 @@ export function convert(config: PlatformConfig, originalMinor: Minor, currency: 
 export function enabledCurrencies(config: PlatformConfig) {
   return config.currencies.filter((c) => c.enabled);
 }
+
+/** Employers pay remuneration in US dollars or ngultrum only (user decision, 3 Dec 2026). */
+export const PAYROLL_CURRENCY_CODES = ["USD", "BTN"];
+
+export function payrollCurrencies(config: PlatformConfig) {
+  return enabledCurrencies(config).filter((c) => PAYROLL_CURRENCY_CODES.includes(c.code));
+}

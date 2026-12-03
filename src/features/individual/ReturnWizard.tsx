@@ -342,7 +342,7 @@ function AboutStep({ db, ret }: { db: Db; ret: IndividualTaxReturn }) {
             {
               label: "Recorded by GMCA",
               value: t.residencyStatus === "NOT_DETERMINED" ? "Not yet determined" : t.residencyStatus === "RESIDENT" ? "Resident" : "Non-resident",
-              hint: "Residency decides whether non-resident treatment applies. Nationality alone does not."
+              hint: t.category === "FOREIGN" ? "Foreign nationals pay 0% until 31 December 2030 whatever their residency (Income Tax Act 2025, s.43)." : "For Bhutanese citizens, residency decides whether the bands or the non-resident 0% rate apply."
             },
             ...(t.employmentSummary ? [{ label: "Employment (Immigration record)", value: `${t.employmentSummary.position}, ${t.employmentSummary.employer}` }] : [])
           ]}

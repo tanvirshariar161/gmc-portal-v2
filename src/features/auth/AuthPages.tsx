@@ -691,7 +691,7 @@ export function RegisterForeign() {
                 { label: "Mobile", value: result.record.mobile }
               ]}
             />
-            <Alert tone="review">Your tax residency is determined by GMCA. Your nationality alone doesn't change how you are taxed.</Alert>
+            <Alert tone="review">Foreign nationals pay 0% income tax on income earned on or before 31 December 2030 (GMC Income Tax Act 2025, s.43). Your employer deducts no tax from your pay.</Alert>
           </div>
         ) : null}
         {step === "password" && result?.status === "MATCH" ? (

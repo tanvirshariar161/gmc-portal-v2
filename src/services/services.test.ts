@@ -104,10 +104,12 @@ describe("calculation engine", () => {
     expect(s.balanceMinor).toBe(s.taxMinor - toMinor(1_000));
     expect(s.warnings.join(" ")).toMatch(/cap/);
   });
-  it("applies the non-resident rate only when GMCA recorded non-residency", () => {
-    const input = { employment: [{ employerName: "X", months: 12, grossMinor: toMinor(80_000), tdsMinor: 0, healthMinor: 0, currency: "USD", source: "EMPLOYER_DECLARATIONS" as const }], incomeSources: [], reliefs: [], citizenship: "FOREIGN" as const, year: 2026 };
-    expect(calculateIndividual({ ...input, residency: "NON_RESIDENT" }, rules(), "USD").taxMinor).toBe(0);
-    expect(calculateIndividual({ ...input, residency: "NOT_DETERMINED" }, rules(), "USD").taxMinor).toBeGreaterThan(0);
+  it("taxes foreign nationals at 0% and citizens on the bands unless recorded as not resident (Income Tax Act 2025, s.42, s.43)", () => {
+    const input = { employment: [{ employerName: "X", months: 12, grossMinor: toMinor(80_000), tdsMinor: 0, healthMinor: 0, currency: "USD", source: "EMPLOYER_DECLARATIONS" as const }], incomeSources: [], reliefs: [], year: 2026 };
+    expect(calculateIndividual({ ...input, citizenship: "FOREIGN", residency: "NOT_DETERMINED" }, rules(), "USD").taxMinor).toBe(0);
+    expect(calculateIndividual({ ...input, citizenship: "FOREIGN", residency: "RESIDENT" }, rules(), "USD").taxMinor).toBe(0);
+    expect(calculateIndividual({ ...input, citizenship: "CITIZEN", residency: "NON_RESIDENT" }, rules(), "USD").taxMinor).toBe(0);
+    expect(calculateIndividual({ ...input, citizenship: "CITIZEN", residency: "NOT_DETERMINED" }, rules(), "USD").taxMinor).toBeGreaterThan(0);
   });
   it("applies an approved incentive rate", () => {
     const f = { revenueMinor: toMinor(1_000_000), otherIncomeMinor: 0, expensesMinor: toMinor(600_000), adjustments: [] };
@@ -347,10 +349,14 @@ describe("employer declaration", () => {
     const decl = ensureDeclaration(d, pema, "co-gge", "2027-07");
     expect(decl.lines.find((l) => l.employeeId === "emp-jigme")).toBeUndefined();
     const anikaLine = decl.lines.find((l) => l.employeeId === "emp-anika")!;
-    expect(anikaLine.currency).toBe("INR");
-    saveDeclarationLines(d, pema, decl.id, decl.lines.map((l) => ({ employeeId: l.employeeId, amountMinor: l.amountMinor || toMinor(1000), currency: l.employeeId === "emp-karma" ? "EUR" : l.currency })));
+    expect(anikaLine.currency).toBe("BTN");
+    // Remuneration is paid in US dollars or ngultrum only.
+    expect(() => saveDeclarationLines(d, pema, decl.id, [{ employeeId: "emp-karma", amountMinor: toMinor(1000), currency: "EUR" }])).toThrow(/USD or BTN/);
+    saveDeclarationLines(d, pema, decl.id, decl.lines.map((l) => ({ employeeId: l.employeeId, amountMinor: l.amountMinor || toMinor(1000), currency: l.employeeId === "emp-karma" ? "BTN" : l.currency })));
     const karmaLine = decl.lines.find((l) => l.employeeId === "emp-karma")!;
-    expect(karmaLine.conversion).toMatchObject({ currency: "EUR", rate: 1.2, reportingMinor: Math.round(karmaLine.amountMinor * 1.2) });
+    expect(karmaLine.conversion).toMatchObject({ currency: "BTN", rate: 0.01, reportingMinor: Math.round(karmaLine.amountMinor * 0.01) });
+    // Foreign employees: no TDS and no health contribution.
+    expect(anikaLine).toMatchObject({ tdsMinor: 0, healthMinor: 0 });
     submitDeclaration(d, pema, decl.id);
     expect(decl.reference).toMatch(/^TDS-202707-/);
     expect(d.liabilities.find((l) => l.id === decl.liabilityId)?.amountMinor).toBe(decl.calculation!.balanceMinor);
@@ -363,8 +369,8 @@ describe("easy numbers", () => {
     const usd = Object.fromEntries(oct.lines.map((l) => [l.employeeId, l.conversion!.reportingMinor]));
     expect(usd).toMatchObject({ "emp-karma": toMinor(5_000), "emp-anika": toMinor(10_000), "emp-sonam": toMinor(5_000), "emp-lucas": toMinor(30_000) });
     expect(oct.lines.find((l) => l.employeeId === "emp-karma")).toMatchObject({ tdsMinor: toMinor(250), healthMinor: toMinor(50) });
-    // Totals come out round too: $80,000 pay, $2,500 TDS, $800 health.
-    expect(oct.calculation!.lines.map((l) => l.amountMinor)).toEqual([toMinor(80_000), toMinor(2_500), toMinor(800), toMinor(3_300)]);
+    // Totals come out round too: $80,000 pay, $2,000 TDS, $400 health. Anika and Lucas (foreign) pay neither.
+    expect(oct.calculation!.lines.map((l) => l.amountMinor)).toEqual([toMinor(80_000), toMinor(2_000), toMinor(400), toMinor(2_400)]);
   });
 });
 
@@ -372,8 +378,8 @@ describe("declaration by pay currency", () => {
   it("adds up pay and the amount due per currency, matching the total", () => {
     const oct = d.monthlyDeclarations.find((x) => x.companyId === "co-gge" && x.period === "2026-10")!;
     const rows = declarationByCurrency(oct);
-    expect(rows.map((r) => r.currency).sort()).toEqual(["INR", "SGD", "USD"]);
-    expect(rows.find((r) => r.currency === "USD")).toMatchObject({ employees: 4, payMinor: toMinor(40_000), reportingMinor: toMinor(40_000) });
+    expect(rows.map((r) => r.currency).sort()).toEqual(["BTN", "USD"]);
+    expect(rows.find((r) => r.currency === "USD")).toMatchObject({ employees: 5, payMinor: toMinor(70_000), reportingMinor: toMinor(70_000) });
     expect(rows.reduce((s, r) => s + r.dueMinor, 0)).toBe(oct.calculation!.balanceMinor);
   });
 });
@@ -499,7 +505,7 @@ describe("officer assignments by organization", () => {
     const anika = actor("usr-anika");
     const ret = ensureDraftReturn(d, anika, 2026);
     saveDraft(d, anika, ret.id, { declarationAccepted: true });
-    settlePayment(d, anika, payAndSubmit(d, anika, ret.id).id, "SUCCESS");
+    submitReturn(d, anika, ret.id);
     expect(d.assessments.find((a) => a.id === ret.assessmentId)).toMatchObject({ status: "ASSIGNED", assignedTo: "usr-kinley" });
   });
 });
@@ -603,12 +609,13 @@ describe("tax officer records", () => {
 });
 
 describe("foreign taxpayer happy path", () => {
-  it("files 2026 from the employer's figures and submits once DK Bank confirms", () => {
+  it("files 2026 from the employer's figures with nothing to pay (Income Tax Act 2025, s.43(1)(ba))", () => {
     const anika = actor("usr-anika");
     const ret = ensureDraftReturn(d, anika, 2026);
     saveDraft(d, anika, ret.id, { declarationAccepted: true });
-    expect(ret.calculation!.balanceMinor).toBe(toMinor(2_900));
-    settlePayment(d, anika, payAndSubmit(d, anika, ret.id).id, "SUCCESS");
+    expect(ret.calculation).toMatchObject({ taxMinor: 0, balanceMinor: 0 });
+    expect(() => payAndSubmit(d, anika, ret.id)).toThrow(/nothing to pay/);
+    submitReturn(d, anika, ret.id);
     expect(ret.submissionStatus).toBe("SUBMITTED");
   });
 });

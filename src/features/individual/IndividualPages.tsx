@@ -522,7 +522,7 @@ export function ProfilePage() {
             ]}
           />
         </div>
-        <p className="text-sm text-muted">Residency is recorded by GMCA. It decides whether any non-resident treatment applies; nationality alone does not.</p>
+        <p className="text-sm text-muted">Residency is recorded by GMCA. Bhutanese citizens resident in GMC are taxed on the bands; citizens not resident and all foreign nationals pay 0% until 31 December 2030 (Income Tax Act 2025, s.42 and s.43).</p>
       </Section>
       <Section title="Employment">
         <div className="panel grid gap-4 p-5">

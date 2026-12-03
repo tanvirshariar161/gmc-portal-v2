@@ -112,20 +112,19 @@ export function BalanceSheetEditor({
                       }}
                     />
                   </div>
-                  {g.key === "INVESTMENT" ? (
-                    <RecordUpload
-                      db={db}
-                      label="Document for this investment"
-                      hint={item?.evidenceExamples.length ? `For example: ${item.evidenceExamples.join(", ").toLowerCase()}. PDF, JPG or PNG.` : "A statement or certificate. PDF, JPG or PNG."}
-                      category="ASSET_EVIDENCE"
-                      owner={owner}
-                      related={related}
-                      docIds={l.docIds}
-                      multiple
-                      prefill
-                      onChange={(ids) => onDocsChanged(lines.map((x) => (x.id === l.id ? { ...x, docIds: ids } : x)))}
-                    />
-                  ) : null}
+                  {/* Investments need a document; assets and liabilities may carry one (title deed, loan statement). */}
+                  <RecordUpload
+                    db={db}
+                    label={g.key === "INVESTMENT" ? "Document for this investment" : `Document for this ${g.singular} (optional)`}
+                    hint={item?.evidenceExamples.length ? `For example: ${item.evidenceExamples.join(", ").toLowerCase()}. PDF, JPG or PNG.` : g.key === "LIABILITY" ? "A loan statement or agreement. PDF, JPG or PNG." : "A statement, certificate or title deed. PDF, JPG or PNG."}
+                    category="ASSET_EVIDENCE"
+                    owner={owner}
+                    related={related}
+                    docIds={l.docIds}
+                    multiple
+                    prefill
+                    onChange={(ids) => onDocsChanged(lines.map((x) => (x.id === l.id ? { ...x, docIds: ids } : x)))}
+                  />
                 </fieldset>
               );
             })}

@@ -1,4 +1,4 @@
-import { ArrowRight, RefreshCw, Trash2, Upload } from "lucide-react";
+import { ArrowRight, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { Db, IncomeSource, IndividualTaxReturn } from "../../domain/types";
@@ -9,17 +9,25 @@ import { ruleSetForYear } from "../../services/calc";
 import { defaultSourceClassification, individualIncomeItems } from "../../services/classification";
 import { nowIso } from "../../services/clock";
 import { convert, conversionDateFor } from "../../services/currency";
+import { Button } from "../../shared/gmc/Button";
 import { DkBankLogo } from "../../shared/gmc/DkBankLogo";
 import { StatusBadge } from "../../shared/gmc/Layout";
 import { RadioGroup, SelectField, TextField } from "../../shared/gmc/Form";
 import { ConversionView, CurrencySelect, RecordUpload, Section } from "../shared/ui";
 
 /** Version 2's additional income editor: each source has its own currency and its own bank statement. */
-/** Demo: a new source comes filled in as a year of flat rent; its bank statement attaches itself. */
-function blankSource(ret: IndividualTaxReturn, db: Db): IncomeSource {
+/** Demo: each new source comes filled in, in turn as rent, interest or dividends; its bank statement attaches itself. */
+const SAMPLE_SOURCES = [
+  { category: "RENTAL", description: "Flat rent, Gelephu ($200 a month)", payer: "Tenant", amountMinor: 240_000 },
+  { category: "INTEREST", description: "Savings account interest", payer: "DK Bank", amountMinor: 50_000 },
+  { category: "DIVIDEND", description: "Dividends from a Thimphu company", payer: "Listed company", amountMinor: 100_000 }
+];
+
+function blankSource(ret: IndividualTaxReturn, db: Db, count: number): IncomeSource {
   const items = individualIncomeItems(ruleSetForYear(db.ruleSets, ret.year));
-  const cat = items.find((c) => c.key === "RENTAL") ?? items[0]!;
-  return { id: `${ret.id}-src-${Date.now().toString(36)}`, category: cat.key, description: "Flat rent, Gelephu ($200 a month)", payer: "Tenant", amountMinor: 240_000, currency: db.config.reportingCurrency, periodFrom: `${ret.year}-01-01`, periodTo: `${ret.year}-12-31`, classification: defaultSourceClassification(cat), supportingDocIds: [] };
+  const sample = SAMPLE_SOURCES[count % SAMPLE_SOURCES.length]!;
+  const cat = items.find((c) => c.key === sample.category) ?? items[0]!;
+  return { id: `${ret.id}-src-${Date.now().toString(36)}`, category: cat.key, description: sample.description, payer: sample.payer, amountMinor: sample.amountMinor, currency: db.config.reportingCurrency, periodFrom: `${ret.year}-01-01`, periodTo: `${ret.year}-12-31`, classification: defaultSourceClassification(cat), supportingDocIds: [], statementSource: "UPLOAD" };
 }
 
 /** One of the two ways to add income: a large, clearly labelled choice. */
@@ -41,6 +49,11 @@ export function AdditionalIncome({ db, ret, sources, setSources, onDocsChanged, 
   const rules = ruleSetForYear(db.ruleSets, ret.year);
   const [amounts, setAmounts] = useState<Record<string, string>>(() => Object.fromEntries(sources.map((s) => [s.id, minorToInput(s.amountMinor || null)])));
   const update = (id: string, patch: Partial<IncomeSource>) => setSources(sources.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  const addSource = () => {
+    const s = blankSource(ret, db, sources.length);
+    setAmounts({ ...amounts, [s.id]: minorToInput(s.amountMinor) });
+    setSources([...sources, s]);
+  };
   return (
     <Section
       title="Additional income sources"
@@ -60,11 +73,7 @@ export function AdditionalIncome({ db, ret, sources, setSources, onDocsChanged, 
           icon={<span className="grid size-9 place-items-center bg-brand-50 text-brand-ink"><Upload aria-hidden="true" className="size-5" /></span>}
           title="Bank statement upload"
           body="Enter an income source yourself and upload a statement from any bank."
-          onClick={() => {
-            const s = { ...blankSource(ret, db), statementSource: "UPLOAD" as const };
-            setAmounts({ ...amounts, [s.id]: minorToInput(s.amountMinor) });
-            setSources([...sources, s]);
-          }}
+          onClick={addSource}
         />
       </div>
       {sources.length === 0 ? <p className="border border-dashed border-line px-4 py-6 text-center text-sm text-muted">No additional income added. If you only earned employment income in GMC, continue to the next step.</p> : null}
@@ -173,6 +182,13 @@ export function AdditionalIncome({ db, ret, sources, setSources, onDocsChanged, 
           </fieldset>
         );
       })}
+      {sources.length ? (
+        <div>
+          <Button variant="secondary" onClick={addSource}>
+            <Plus /> Add another income source
+          </Button>
+        </div>
+      ) : null}
       <p className="text-sm text-muted">Categories and their default treatment are configured by GMCA administrators and are not a definitive statutory list.</p>
     </Section>
   );
